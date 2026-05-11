@@ -1,0 +1,8 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_blink_tracker,access_blink_tracker,model_blink_tracker,,1,1,1,1
+access_blink_order_log,access_blink_order_log,model_blink_order_log,,1,1,1,1
+access_blink_customer,access_blink_customer,model_blink_customer,,1,1,1,1
+access_blink_product,access_blink_product,model_blink_product,,1,1,1,1
+access_blink_sales_channel,access_blink_sales_channel,model_blink_sales_channel,,1,1,1,1
+access_blink_cancel_wizard,access_blink_cancel_wizard,model_blink_cancel_wizard,,1,1,1,1
+access_blink_refetch_wizard,access_blink_refetch_wizard,model_blink_refetch_wizard,,1,1,1,1

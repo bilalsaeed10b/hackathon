@@ -1,0 +1,207 @@
+<odoo>
+    <record id="view_blink_tracker_form" model="ir.ui.view">
+        <field name="name">blink.tracker.form</field>
+        <field name="model">blink.tracker</field>
+        <field name="arch" type="xml">
+            <form string="Blink Tracker Configuration">
+                <header>
+                    <button name="action_fetch_blink_orders" string="Fetch Blink Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
+                </header>
+                <sheet>
+                    <!-- bilal saeed 48678 -->
+                    <!-- Header -->
+                    <div class="oe_title" style="text-align:center; margin-bottom:25px;">
+                        <h2 style="color:#2C3E50; font-weight:700; font-size:24px;">Blink Tracker
+                            Configuration</h2>
+                        <div style="width:80px; height:3px; background-color:#3498db; margin:10px auto; border-radius:5px;"></div>
+                        <p style="color:#7f8c8d; font-size:13px;">Configure Blink integration, track
+                            synced orders, customers, and products</p>
+                    </div>
+
+                    <!-- Connection Section -->
+                    <group string="Connection Settings" col="3" style="background-color:#f9fafc; border:1px solid #e0e0e0; border-radius:10px; padding:10px; margin-bottom:25px; box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+
+                        <group>
+                            <!-- <field name="partner_id" widget="auto_save_many2one"/> -->
+
+                            <field name="url" placeholder="https://api.blink.com" />
+
+                            <field name="username" placeholder="Enter Blink Username" />
+                            <field name="password" password="True" placeholder="Enter Password" />
+                            <field name="last_fetched" />
+                            <field name="created_date" invisible="1" />
+                        </group>
+                    </group>
+
+                    <!-- Custom Styled Notebook -->
+                    <notebook>
+
+                        <!-- ORDER LOGS -->
+                        <page string="Order Logs">
+                            <div style="padding:15px;">
+                                <h3 style="color:#34495E; margin-bottom:5px;">Order Logs</h3>
+                                <p style="color:#7f8c8d; font-size:13px;">Recent order sync activity
+                                    from Blink.</p>
+
+                                <field name="order_log_ids" nolabel="1" widget="one2many_list" context="{'no_open': True}">
+                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
+                                        <field name="order_id" />
+                                        <field name="order_name" />
+                                        <field name="blink_id" />
+                                        <field name="status" widget="badge" decoration-success="status == 'success'" decoration-warning="status == 'partial'" decoration-danger="status == 'failed'" />
+                                        <field name="payment_method" />
+                                        <field name="sales_channel_id" />
+                                        <field name="order_type" />
+                                        <field name="remarks" />
+                                        <field name="date" />
+                                        <field name="fetched_type" widget="badge" decoration-info="fetched_type == 'api'" decoration-success="fetched_type == 'webhook'" />
+                                        <field name="response" optional="hide"/>
+                                    </list>
+                                </field>
+                            </div>
+                        </page>
+
+                        <!-- CUSTOMERS -->
+                        <page string="Customers">
+                            <div style="padding:15px;">
+                                <h3 style="color:#34495E; margin-bottom:5px;">Customers</h3>
+                                <p style="color:#7f8c8d; font-size:13px;">Blink-linked customer
+                                    records with contact details.</p>
+
+                                <field name="customer_ids" nolabel="1">
+                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
+                                        <field name="tracker_id" />
+                                        <field name="name" />
+                                        <field name="contact" />
+                                        <field name="address" />
+                                    </list>
+                                </field>
+                            </div>
+                        </page>
+
+                        <!-- PRODUCTS -->
+                        <page string="Products">
+                            <div style="padding:15px;">
+                                <h3 style="color:#34495E; margin-bottom:5px;">Products</h3>
+                                <p style="color:#7f8c8d; font-size:13px;">Products mapped with Blink
+                                    product IDs.</p>
+
+                                <field name="product_ids" nolabel="1">
+                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
+                                        <field name="name" />
+                                        <field name="quantity" />
+                                        <field name="unit_price" />
+                                        <field name="total_price" />
+                                        <field name="mapping_value" optional="show"/>
+                                        <field name="odoo_product_id" optional="show"/>
+                                        <field name="tracker_id" optional="hide"/>
+                                        <field name="blink_product_id" optional="hide"/>
+                                    </list>
+                                </field>
+                            </div>
+                        </page>
+
+                    </notebook>
+
+
+                </sheet>
+                <!-- bilal saeed 48678 -->
+            </form>
+        </field>
+    </record>
+
+    <record id="view_blink_tracker_list" model="ir.ui.view">
+        <field name="name">blink.tracker.list</field>
+        <field name="model">blink.tracker</field>
+        <field name="arch" type="xml">
+            <list string="Blink Trackers" create="true" edit="true" default_order="id desc">
+                <header>
+                    <button name="action_fetch_blink_orders" string="Fetch Blink Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
+                </header>
+                <field name="created_date" />
+                <field name="url" />
+                <field name="username" />
+            </list>
+        </field>
+    </record>
+
+    <record id="view_blink_order_log_list" model="ir.ui.view">
+        <field name="name">blink.order.log.list</field>
+        <field name="model">blink.order.log</field>
+        <field name="arch" type="xml">
+            <list string="Blink Order Logs" create="false" edit="false" default_order="date desc">
+                <field name="date"/>
+                <field name="blink_id"/>
+                <field name="order_name"/>
+                <field name="status" widget="badge" decoration-success="status == 'success'" decoration-warning="status == 'partial'" decoration-danger="status == 'failed'"/>
+                <field name="payment_method"/>
+                <field name="sales_channel_id"/>
+                <field name="order_type"/>
+                <field name="fetched_type" widget="badge"/>
+                <field name="remarks"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_blink_order_log_form" model="ir.ui.view">
+        <field name="name">blink.order.log.form</field>
+        <field name="model">blink.order.log</field>
+        <field name="arch" type="xml">
+            <form string="Blink Order Log" create="false" edit="false">
+                <sheet>
+                    <group>
+                        <field name="date"/>
+                        <field name="tracker_id"/>
+                        <field name="blink_id"/>
+                        <field name="branch_id"/>
+                        <field name="order_id"/>
+                        <field name="order_name"/>
+                        <field name="status"/>
+                        <field name="remarks"/>
+                        <field name="payment_method"/>
+                        <field name="sales_channel_id"/>
+                        <field name="order_type"/>
+                        <field name="fetched_type"/>
+                    </group>
+                    <group string="Raw Response">
+                        <field name="response" nolabel="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_blink_order_log" model="ir.actions.act_window">
+        <field name="name">Order Logs</field>
+        <field name="res_model">blink.order.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <record id="view_blink_channel_list" model="ir.ui.view">
+        <field name="name">blink.channel.list</field>
+        <field name="model">blink.sales.channel</field>
+        <field name="arch" type="xml">
+            <list string="Blink Order Channel" create="true" edit="true" default_order="id desc">
+
+                <field name="name" />
+
+            </list>
+        </field>
+    </record>
+
+    <record id="view_blink_channel_form" model="ir.ui.view">
+        <field name="name">blink.channel.form</field>
+        <field name="model">blink.sales.channel</field>
+        <field name="arch" type="xml">
+            <form string="Blink Order Channel">
+                <sheet>
+
+                    <group col="4">
+                        <field name="name"/>
+                    </group>
+
+                </sheet>
+            </form>
+        </field>
+    </record>
+</odoo>

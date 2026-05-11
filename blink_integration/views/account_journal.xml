@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_journal_form_blink" model="ir.ui.view">
+        <field name="name">account.journal.form.blink</field>
+        <field name="model">account.journal</field>
+        <field name="inherit_id" ref="account.view_account_journal_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='type']" position="after">
+                <group string="Blink Integration" name="group_blink_settings">
+                    <field name="blink_cash_journal"/>
+                    <field name="blink_bank_journal"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

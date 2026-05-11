@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_blink" model="ir.ui.view">
+        <field name="name">res.config.settings.view.blink</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="Blink Integration" name="blink_integration" logo="/blink_integration/static/description/blinkLogo.png">
+                    <block title="API Credentials" name="blink_api_setting_block">
+                        <setting string="Blink API URL">
+                            <field name="blink_api_url" placeholder="https://api.blinkco.io"/>
+                        </setting>
+                        <setting string="Blink API Credentials" help="Used for order re-fetching and status updates sent back to Blink.">
+                            <div class="content-group">
+                                <div class="row mt16">
+                                    <label for="blink_api_username" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_api_username"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="blink_api_password" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_api_password" password="True"/>
+                                </div>
+                            </div>
+                        </setting>
+                    </block>
+                    <block title="Order Mapping" name="blink_order_mapping_block">
+                        <setting string="Product Mapping" help="SKU uses Internal Reference, Barcode uses product barcode, and Blink Product ID uses the product's Blink Product ID field.">
+                            <field name="blink_product_mapping" widget="radio"/>
+                        </setting>
+                        <setting string="Delivery Charges Product">
+                            <field name="blink_delivery_product_id"/>
+                        </setting>
+                        <setting string="Discount Product">
+                            <field name="blink_discount_product_id"/>
+                        </setting>
+                        <setting string="Cancellation Return Location" help="Optional location used when cancelling a delivered Blink order.">
+                            <field name="blink_return_location_id"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>

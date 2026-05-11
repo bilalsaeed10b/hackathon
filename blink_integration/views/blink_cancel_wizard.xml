@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_blink_cancel_wizard_form" model="ir.ui.view">
+        <field name="name">blink.cancel.wizard.form</field>
+        <field name="model">blink.cancel.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cancel Blink Order">
+                <group>
+                    <field name="order_id" invisible="1"/>
+                    <field name="remarks"/>
+                </group>
+                <footer>
+                    <button name="action_confirm_cancel" string="Confirm Cancellation" type="object" class="btn-primary"/>
+                    <button string="Discard" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
