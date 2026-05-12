@@ -1,0 +1,43 @@
+body.bt-theme-active {
+    .modal-content,
+    .o_dialog,
+    .o_popover,
+    .o-dropdown--menu,
+    .dropdown-menu,
+    .popover,
+    .o_select_menu_menu {
+        background: var(--bt-dialog-bg);
+        border-color: var(--bt-border-color);
+        box-shadow: var(--bt-shadow-md);
+        color: var(--bt-text-color);
+        backdrop-filter: var(--bt-backdrop-filter);
+        -webkit-backdrop-filter: var(--bt-backdrop-filter);
+    }
+
+    .modal-header,
+    .modal-footer,
+    .popover-header,
+    .dropdown-divider {
+        border-color: var(--bt-divider-color);
+    }
+
+    .dropdown-item,
+    .o-dropdown-item,
+    .o_select_menu_item {
+        color: var(--bt-text-color);
+    }
+
+    .dropdown-item:hover,
+    .o-dropdown-item:hover,
+    .o_select_menu_item:hover,
+    .dropdown-item:focus,
+    .o-dropdown-item:focus {
+        background: var(--bt-list-row-hover-bg);
+        color: var(--bt-accent-color);
+    }
+
+    .modal-backdrop.show {
+        opacity: 0.42;
+    }
+}
+

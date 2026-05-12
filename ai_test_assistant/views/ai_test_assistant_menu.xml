@@ -1,0 +1,11 @@
+<odoo>
+    <menuitem id="menu_ai_test_assistant_root"
+              name="AI Test Assistant"
+              sequence="35"/>
+
+    <menuitem id="menu_ai_test_assistant_runs"
+              name="Test Runs"
+              parent="menu_ai_test_assistant_root"
+              action="action_ai_test_assistant_runs"
+              sequence="1"/>
+</odoo>

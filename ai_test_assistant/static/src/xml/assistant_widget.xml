@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="ai_test_assistant.Widget">
+        <div class="o_ai_test_assistant">
+            <button class="o_ai_test_assistant__launcher"
+                    t-on-click="toggle"
+                    title="AI Test Assistant"
+                    aria-label="AI Test Assistant">
+                <i class="fa fa-flask"/>
+            </button>
+
+            <section t-if="state.open" class="o_ai_test_assistant__panel">
+                <header class="o_ai_test_assistant__header">
+                    <div>
+                        <strong>AI Test Assistant</strong>
+                        <span t-if="state.running">Running</span>
+                        <span t-elif="state.listening">Listening</span>
+                    </div>
+                    <button class="o_ai_test_assistant__icon_button"
+                            t-on-click="close"
+                            title="Close"
+                            aria-label="Close">
+                        <i class="fa fa-times"/>
+                    </button>
+                </header>
+
+                <div class="o_ai_test_assistant__messages">
+                    <t t-foreach="state.messages" t-as="message" t-key="message.id">
+                        <div t-att-class="'o_ai_test_assistant__message o_ai_test_assistant__message--' + message.author">
+                            <span t-esc="message.body"/>
+                        </div>
+                    </t>
+                </div>
+
+                <footer class="o_ai_test_assistant__composer">
+                    <textarea t-model="state.prompt"
+                              t-on-keydown="onKeydown"
+                              placeholder="Create a manufacturing order and verify stock moves"
+                              rows="3"/>
+                    <div class="o_ai_test_assistant__actions">
+                        <button class="o_ai_test_assistant__icon_button"
+                                t-on-click="startVoiceInput"
+                                t-att-title="state.listening ? 'Stop voice input' : 'Start voice input'"
+                                t-att-aria-label="state.listening ? 'Stop voice input' : 'Start voice input'">
+                            <i t-att-class="state.listening ? 'fa fa-stop' : 'fa fa-microphone'"/>
+                        </button>
+                        <button t-if="state.lastRunId"
+                                class="o_ai_test_assistant__icon_button"
+                                t-on-click="openLastRun"
+                                title="Open last run"
+                                aria-label="Open last run">
+                            <i class="fa fa-external-link"/>
+                        </button>
+                        <button class="o_ai_test_assistant__run"
+                                t-att-disabled="state.running || !state.prompt.trim()"
+                                t-on-click="runScenario"
+                                title="Run"
+                                aria-label="Run">
+                            <i class="fa fa-play"/>
+                            <span t-if="state.running">Running</span>
+                            <span t-else="">Run</span>
+                        </button>
+                    </div>
+                </footer>
+            </section>
+        </div>
+    </t>
+</templates>

@@ -1,0 +1,31 @@
+body.bt-theme-active .o_web_client {
+    .o-mail-Chatter,
+    .o-mail-Chatter-top,
+    .o-mail-Thread,
+    .o-mail-Message,
+    .o-mail-Composer,
+    .o-mail-Composer-input,
+    .o-mail-Discuss,
+    .o-mail-DiscussSidebar {
+        background: var(--bt-chatter-bg);
+        color: var(--bt-text-color);
+        border-color: var(--bt-border-color);
+    }
+
+    .o-mail-Message,
+    .o-mail-Composer {
+        border-radius: var(--bt-radius-sm);
+    }
+
+    .o-mail-Message:hover {
+        background: var(--bt-list-row-hover-bg);
+    }
+
+    .o-mail-AttachmentCard,
+    .o-mail-Activity {
+        background: var(--bt-muted-surface-bg);
+        border-color: var(--bt-border-color);
+        color: var(--bt-text-color);
+    }
+}
+

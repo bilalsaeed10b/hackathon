@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_backend_theme" model="ir.ui.view">
+        <field name="name">res.config.settings.view.backend.theme</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="Backend Themes" name="backend_theme_manager">
+                    <block title="Interface Theme" name="backend_theme_setting_block">
+                        <setting string="Company Default Theme" help="Theme used when users choose the company default or user switching is disabled.">
+                            <field name="backend_theme_id" domain="[('active', '=', True)]"/>
+                        </setting>
+                        <setting string="User Theme Switching" help="Allow internal users to choose their own backend theme from the top bar.">
+                            <field name="backend_theme_allow_user_switching"/>
+                        </setting>
+                    </block>
+                    <block title="Visual Effects" name="backend_theme_effects_block">
+                        <setting string="Glass Effects" help="Enable translucent surfaces and blur where supported by the browser.">
+                            <field name="backend_theme_glass_effects"/>
+                        </setting>
+                        <setting string="Decorative Backgrounds" help="Enable theme background decoration behind readable surfaces.">
+                            <field name="backend_theme_decorative_backgrounds"/>
+                        </setting>
+                        <setting string="Compact One2many Styling" help="Apply tighter themed styling to embedded one2many and many2many lists.">
+                            <field name="backend_theme_compact_x2many"/>
+                        </setting>
+                        <setting string="Reduced Transparency" help="Prefer solid surfaces over translucent glass effects.">
+                            <field name="backend_theme_reduced_transparency"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>
+

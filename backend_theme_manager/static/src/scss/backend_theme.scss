@@ -1,0 +1,35 @@
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    body.bt-theme-glass_wallet,
+    .o_web_client.bt-theme-glass_wallet {
+        --bt-surface-bg: #26334f;
+        --bt-muted-surface-bg: #1c2840;
+        --bt-elevated-surface-bg: #30405f;
+        --bt-dialog-bg: #172033;
+        --bt-x2many-bg: #182339;
+    }
+
+    body.bt-theme-soft_aurora,
+    .o_web_client.bt-theme-soft_aurora {
+        --bt-surface-bg: #ffffff;
+        --bt-muted-surface-bg: #f1f8ff;
+        --bt-elevated-surface-bg: #ffffff;
+        --bt-dialog-bg: #ffffff;
+        --bt-x2many-bg: #ecf8f5;
+    }
+}
+
+body.bt-theme-reduced-transparency,
+.o_web_client.bt-theme-reduced-transparency {
+    --bt-backdrop-filter: none;
+}
+
+body.bt-theme-active {
+    background: var(--bt-page-bg);
+    color: var(--bt-text-color);
+}
+
+body.bt-theme-active ::selection {
+    background: var(--bt-accent-color);
+    color: var(--bt-shell-bg);
+}
+

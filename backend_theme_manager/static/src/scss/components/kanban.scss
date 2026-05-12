@@ -1,0 +1,35 @@
+body.bt-theme-active .o_web_client {
+    .o_kanban_renderer,
+    .o_kanban_view {
+        background: transparent;
+        color: var(--bt-text-color);
+    }
+
+    .o_kanban_group,
+    .o_kanban_header {
+        background: var(--bt-muted-surface-bg);
+        border-color: var(--bt-border-color);
+        color: var(--bt-secondary-text-color);
+    }
+
+    .o_kanban_record,
+    .o_kanban_quick_create {
+        background: var(--bt-kanban-card-bg);
+        border: 1px solid var(--bt-border-color);
+        border-radius: var(--bt-radius-md);
+        box-shadow: var(--bt-shadow-sm);
+        color: var(--bt-text-color);
+        backdrop-filter: var(--bt-backdrop-filter);
+        -webkit-backdrop-filter: var(--bt-backdrop-filter);
+    }
+
+    .o_kanban_record:hover {
+        border-color: var(--bt-accent-color);
+        box-shadow: var(--bt-shadow-md);
+    }
+
+    .o_kanban_record.o_kanban_record_has_image_fill .o_kanban_image_fill_left {
+        border-color: var(--bt-border-color);
+    }
+}
+

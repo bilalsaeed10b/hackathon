@@ -1,0 +1,71 @@
+body.bt-theme-active .o_web_client {
+    .o_field_x2many,
+    .o_field_one2many,
+    .o_field_many2many {
+        background: var(--bt-x2many-bg);
+        border: 1px solid var(--bt-border-color);
+        border-radius: var(--bt-radius-md);
+        padding: 0.75rem;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .o_field_x2many .o_x2m_control_panel,
+    .o_field_one2many .o_x2m_control_panel,
+    .o_field_many2many .o_x2m_control_panel {
+        background: transparent;
+        border-bottom: 1px solid var(--bt-divider-color);
+        margin: -0.25rem -0.25rem 0.65rem;
+        padding: 0.25rem 0.25rem 0.65rem;
+    }
+
+    .o_field_x2many .o_list_renderer,
+    .o_field_one2many .o_list_renderer,
+    .o_field_many2many .o_list_renderer {
+        background: var(--bt-x2many-bg);
+        border-color: var(--bt-border-color);
+        box-shadow: none;
+    }
+
+    .o_field_x2many .o_list_table,
+    .o_field_one2many .o_list_table,
+    .o_field_many2many .o_list_table {
+        --table-bg: var(--bt-x2many-row-bg);
+        --table-striped-bg: var(--bt-list-row-alt-bg);
+    }
+
+    .o_field_x2many_list_row_add,
+    .o_group_field_row_add {
+        background: var(--bt-muted-surface-bg);
+        border-top: 1px solid var(--bt-divider-color);
+
+        a {
+            color: var(--bt-accent-color);
+            font-weight: 600;
+        }
+    }
+
+    .o_field_x2many .o_section_and_note_list_view,
+    .o_field_one2many .o_section_and_note_list_view {
+        background: var(--bt-elevated-surface-bg);
+        color: var(--bt-secondary-text-color);
+    }
+}
+
+body.bt-theme-active.bt-theme-compact-x2many .o_web_client {
+    .o_field_x2many,
+    .o_field_one2many,
+    .o_field_many2many {
+        padding: 0.5rem;
+    }
+
+    .o_field_x2many .o_list_table th,
+    .o_field_x2many .o_list_table td,
+    .o_field_one2many .o_list_table th,
+    .o_field_one2many .o_list_table td,
+    .o_field_many2many .o_list_table th,
+    .o_field_many2many .o_list_table td {
+        padding-top: 0.38rem;
+        padding-bottom: 0.38rem;
+    }
+}
+

@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_backend_theme_user,backend.theme.user,model_backend_theme,base.group_user,1,0,0,0
+access_backend_theme_manager,backend.theme.manager,model_backend_theme,backend_theme_manager.group_backend_theme_manager,1,1,1,1
+

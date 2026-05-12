@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem
+        id="menu_backend_theme_manager"
+        name="Backend Themes"
+        parent="base.menu_config"
+        action="action_backend_theme"
+        sequence="95"
+        groups="backend_theme_manager.group_backend_theme_manager"/>
+</odoo>
+

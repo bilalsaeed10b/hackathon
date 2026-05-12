@@ -1,0 +1,78 @@
+body.bt-theme-active .o_web_client,
+.o_web_client.bt-theme-active {
+    background: var(--bt-page-bg);
+    color: var(--bt-text-color);
+}
+
+body.bt-theme-active .o_web_client {
+    .o_action_manager,
+    .o_content,
+    .o_view_controller,
+    .o_renderer {
+        background: transparent;
+        color: var(--bt-text-color);
+    }
+
+    .o_main_navbar {
+        background: var(--bt-shell-bg);
+        border-bottom: 1px solid var(--bt-border-color);
+        box-shadow: var(--bt-shadow-sm);
+        color: var(--bt-text-color);
+        backdrop-filter: var(--bt-backdrop-filter);
+        -webkit-backdrop-filter: var(--bt-backdrop-filter);
+
+        button,
+        a,
+        .dropdown-toggle,
+        .o_menu_brand,
+        .o_nav_entry {
+            color: var(--bt-text-color);
+        }
+
+        button:hover,
+        a:hover,
+        .o_nav_entry:hover {
+            background: var(--bt-button-hover-bg);
+            color: var(--bt-accent-color);
+        }
+    }
+
+    .o_control_panel,
+    .o_cp_bottom,
+    .o_cp_top {
+        background: var(--bt-surface-bg);
+        border-color: var(--bt-border-color);
+        color: var(--bt-text-color);
+        backdrop-filter: var(--bt-backdrop-filter);
+        -webkit-backdrop-filter: var(--bt-backdrop-filter);
+    }
+
+    .o_breadcrumb,
+    .breadcrumb {
+        color: var(--bt-secondary-text-color);
+
+        a {
+            color: var(--bt-accent-color);
+        }
+    }
+
+    .o_searchview,
+    .o_searchview_input_container,
+    .o_searchview_facet {
+        background: var(--bt-input-bg);
+        border-color: var(--bt-input-border);
+        color: var(--bt-text-color);
+    }
+
+    .text-muted,
+    .o_form_label,
+    .o_light_label {
+        color: var(--bt-muted-text-color) !important;
+    }
+}
+
+body.bt-theme-active.bt-theme-decorative-bg .o_web_client {
+    background: var(--bt-page-bg);
+    background-attachment: fixed;
+}
+

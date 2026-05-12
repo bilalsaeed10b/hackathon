@@ -1,0 +1,40 @@
+body.bt-theme-glass_wallet,
+.o_web_client.bt-theme-glass_wallet {
+    --bt-page-bg: radial-gradient(circle at 8% 0%, rgba(124, 58, 237, 0.48), transparent 32%),
+        radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.38), transparent 30%),
+        linear-gradient(135deg, #111827 0%, #172033 45%, #221c3a 100%);
+    --bt-shell-bg: rgba(16, 24, 39, 0.72);
+    --bt-surface-bg: rgba(255, 255, 255, 0.16);
+    --bt-muted-surface-bg: rgba(255, 255, 255, 0.1);
+    --bt-elevated-surface-bg: rgba(255, 255, 255, 0.2);
+    --bt-border-color: rgba(255, 255, 255, 0.24);
+    --bt-divider-color: rgba(255, 255, 255, 0.18);
+    --bt-text-color: #f8fafc;
+    --bt-secondary-text-color: #dbeafe;
+    --bt-muted-text-color: #b6c3d6;
+    --bt-accent-color: #67e8f9;
+    --bt-accent-hover-color: #a78bfa;
+    --bt-success-color: #86efac;
+    --bt-warning-color: #fde68a;
+    --bt-danger-color: #fca5a5;
+    --bt-info-color: #7dd3fc;
+    --bt-input-bg: rgba(15, 23, 42, 0.52);
+    --bt-input-border: rgba(255, 255, 255, 0.28);
+    --bt-button-bg: rgba(103, 232, 249, 0.18);
+    --bt-button-hover-bg: rgba(167, 139, 250, 0.24);
+    --bt-list-row-bg: rgba(15, 23, 42, 0.22);
+    --bt-list-row-alt-bg: rgba(255, 255, 255, 0.06);
+    --bt-list-row-hover-bg: rgba(103, 232, 249, 0.16);
+    --bt-selected-row-bg: rgba(167, 139, 250, 0.26);
+    --bt-kanban-card-bg: rgba(255, 255, 255, 0.16);
+    --bt-dialog-bg: rgba(17, 24, 39, 0.86);
+    --bt-chatter-bg: rgba(15, 23, 42, 0.32);
+    --bt-x2many-bg: rgba(15, 23, 42, 0.34);
+    --bt-x2many-row-bg: rgba(255, 255, 255, 0.08);
+    --bt-shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.18);
+    --bt-shadow-md: 0 20px 60px rgba(0, 0, 0, 0.32);
+    --bt-radius-sm: 7px;
+    --bt-radius-md: 8px;
+    --bt-backdrop-filter: blur(18px) saturate(1.32);
+}
+
