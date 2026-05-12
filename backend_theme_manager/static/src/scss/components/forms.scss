@@ -17,6 +17,44 @@ body.bt-theme-active .o_web_client {
         color: var(--bt-text-color);
     }
 
+    .o_form_renderer {
+        .o_field_widget,
+        .o_field_widget span,
+        .o_field_widget div,
+        .o_field_widget p,
+        .o_field_widget label,
+        .o_field_cell,
+        .o_readonly_modifier,
+        .o_form_uri,
+        .o_phone_content,
+        .o_field_many2one_selection,
+        .o_field_radio,
+        .form-check,
+        .form-check-label,
+        .o_horizontal_separator {
+            color: var(--bt-text-color) !important;
+            opacity: 1;
+        }
+
+        .o_field_widget a:not(.btn),
+        .o_form_uri,
+        .o_external_button,
+        .o_field_many2one_selection .o_external_button,
+        .o_field_radio input:checked + label,
+        .form-check-input:checked + .form-check-label {
+            color: var(--bt-accent-color) !important;
+        }
+
+        .o_field_widget .text-muted,
+        .o_readonly_modifier.text-muted,
+        .o_field_empty,
+        .o_placeholder,
+        .o_form_label_help,
+        .o_form_uri span {
+            color: var(--bt-muted-text-color) !important;
+        }
+    }
+
     .o_form_sheet {
         background: var(--bt-surface-bg);
         border: 1px solid var(--bt-border-color);
@@ -31,6 +69,22 @@ body.bt-theme-active .o_web_client {
     .o_statusbar_buttons {
         background: var(--bt-muted-surface-bg);
         border-color: var(--bt-border-color);
+
+        .btn,
+        .o_arrow_button,
+        .o_arrow_button:before,
+        .o_arrow_button:after {
+            color: var(--bt-secondary-text-color);
+            border-color: var(--bt-border-color);
+        }
+
+        .o_arrow_button_current,
+        .o_arrow_button_current:before,
+        .o_arrow_button_current:after {
+            background: var(--bt-accent-color);
+            color: var(--bt-shell-bg) !important;
+            border-color: var(--bt-accent-color);
+        }
     }
 
     .o_notebook .nav-tabs {
@@ -59,6 +113,29 @@ body.bt-theme-active .o_web_client {
         background: var(--bt-input-bg);
         border-color: var(--bt-input-border);
         color: var(--bt-text-color);
+    }
+
+    .o_input::placeholder,
+    .form-control::placeholder,
+    .o_field_widget input::placeholder,
+    .o_field_widget textarea::placeholder {
+        color: var(--bt-muted-text-color);
+        opacity: 1;
+    }
+
+    .form-check-input,
+    .o_radio_input,
+    input[type="radio"],
+    input[type="checkbox"] {
+        border-color: var(--bt-input-border);
+        background-color: var(--bt-input-bg);
+    }
+
+    .form-check-input:checked,
+    input[type="radio"]:checked,
+    input[type="checkbox"]:checked {
+        background-color: var(--bt-accent-color);
+        border-color: var(--bt-accent-color);
     }
 
     .o_input:focus,
@@ -94,4 +171,3 @@ body.bt-theme-active .o_web_client {
         color: var(--bt-shell-bg) !important;
     }
 }
-

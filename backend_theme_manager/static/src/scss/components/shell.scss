@@ -4,6 +4,87 @@ body.bt-theme-active .o_web_client,
     color: var(--bt-text-color);
 }
 
+body.bt-theme-active {
+    color: var(--bt-text-color);
+    scrollbar-color: var(--bt-border-color) var(--bt-muted-surface-bg);
+
+    .o_main_navbar,
+    .o_navbar {
+        background: var(--bt-shell-bg);
+        border-bottom: 1px solid var(--bt-border-color);
+        box-shadow: var(--bt-shadow-sm);
+        color: var(--bt-text-color);
+        backdrop-filter: var(--bt-backdrop-filter);
+        -webkit-backdrop-filter: var(--bt-backdrop-filter);
+    }
+
+    .o_main_navbar {
+        button,
+        a,
+        i,
+        .dropdown-toggle,
+        .o_menu_brand,
+        .o_nav_entry,
+        .o_menu_sections button,
+        .o_menu_systray button,
+        .o_menu_systray a,
+        .o_menu_systray i,
+        .o_user_menu button,
+        .o_switch_company_menu button {
+            color: var(--bt-text-color) !important;
+            opacity: 1;
+            text-shadow: none;
+        }
+
+        button:hover,
+        a:hover,
+        .o_nav_entry:hover,
+        .o_menu_sections button:hover,
+        .o_menu_systray button:hover {
+            background: var(--bt-button-hover-bg);
+            color: var(--bt-accent-color) !important;
+        }
+
+        .badge,
+        .o_notification_counter,
+        .o-mail-MessagingMenu-counter {
+            color: #ffffff !important;
+            text-shadow: none;
+        }
+    }
+
+    .o_home_menu,
+    .o_home_menu_background,
+    .o_apps {
+        color: var(--bt-text-color);
+
+        .o_app,
+        .o_app a,
+        .o_app .o_caption,
+        .o_app .o_app_name,
+        .o_app span,
+        .o_app_icon + div {
+            color: var(--bt-text-color) !important;
+            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
+        }
+    }
+}
+
+body.bt-theme-active:not(.bt-theme-soft_aurora) {
+    .o_home_menu,
+    .o_home_menu_background,
+    .o_apps {
+        .o_app,
+        .o_app a,
+        .o_app .o_caption,
+        .o_app .o_app_name,
+        .o_app span,
+        .o_app_icon + div {
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        }
+    }
+}
+
 body.bt-theme-active .o_web_client {
     .o_action_manager,
     .o_content,
@@ -52,8 +133,21 @@ body.bt-theme-active .o_web_client {
         color: var(--bt-secondary-text-color);
 
         a {
-            color: var(--bt-accent-color);
+            color: var(--bt-accent-color) !important;
         }
+    }
+
+    .o_breadcrumb,
+    .breadcrumb,
+    .o_breadcrumb a,
+    .breadcrumb a,
+    .o_cp_action_menus,
+    .o_cp_action_menus button,
+    .o_cp_pager,
+    .o_pager,
+    .o_pager_counter {
+        color: var(--bt-secondary-text-color) !important;
+        opacity: 1;
     }
 
     .o_searchview,
@@ -69,6 +163,21 @@ body.bt-theme-active .o_web_client {
     .o_light_label {
         color: var(--bt-muted-text-color) !important;
     }
+}
+
+body.bt-theme-active::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+body.bt-theme-active::-webkit-scrollbar-track {
+    background: var(--bt-muted-surface-bg);
+}
+
+body.bt-theme-active::-webkit-scrollbar-thumb {
+    background: var(--bt-border-color);
+    border: 3px solid var(--bt-muted-surface-bg);
+    border-radius: 999px;
 }
 
 body.bt-theme-active.bt-theme-decorative-bg .o_web_client {

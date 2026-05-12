@@ -122,20 +122,10 @@ class AiTestAssistantRun(models.Model):
 
     def _build_plan(self, prompt):
         text = (prompt or '').lower()
-        manufacturing_tokens = (
-            'manufactur',
-            'production order',
-            'mrp',
-            'bill of material',
-            'bom',
-            'produce',
-            'work order',
-            'workorder',
-        )
-        if not any(token in text for token in manufacturing_tokens) and not re.search(r'\bmo\b', text):
+        if not self._is_manufacturing_prompt(text):
             raise UserError(_(
                 'I can safely run manufacturing scenarios right now. '
-                'Try asking me to create a manufacturing order and verify stock moves or work orders.'
+                'Try: "Create a manufacturing order and verify stock moves."'
             ))
 
         return {
@@ -145,6 +135,24 @@ class AiTestAssistantRun(models.Model):
             'complete_order': any(word in text for word in ('mark done', 'complete', 'produce it', 'finish')),
             'with_workorder': True,
         }
+
+    def _is_manufacturing_prompt(self, text):
+        text = ' '.join((text or '').split())
+        manufacturing_tokens = (
+            'manufactur',
+            'manufac',
+            'mfg',
+            'production order',
+            'mrp',
+            'bill of material',
+            'bom',
+            'produce',
+            'work order',
+            'workorder',
+            'stock move',
+            'stock moves',
+        )
+        return any(token in text for token in manufacturing_tokens) or bool(re.search(r'\bmo\b', text))
 
     def _extract_product_name(self, prompt):
         quoted = re.search(r'["\']([^"\']{3,80})["\']', prompt or '')
