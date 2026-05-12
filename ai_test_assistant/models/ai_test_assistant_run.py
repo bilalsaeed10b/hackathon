@@ -14,16 +14,16 @@ DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
 
 OPEN_MODEL_ACTIONS = {
-    'sale.order': {'name': 'Sales Orders', 'view_mode': 'list,form'},
-    'purchase.order': {'name': 'Purchase Orders', 'view_mode': 'list,form'},
-    'mrp.production': {'name': 'Manufacturing Orders', 'view_mode': 'list,form'},
-    'stock.picking': {'name': 'Transfers', 'view_mode': 'list,form'},
-    'product.product': {'name': 'Products', 'view_mode': 'list,form'},
-    'product.template': {'name': 'Products', 'view_mode': 'list,form'},
-    'res.partner': {'name': 'Contacts', 'view_mode': 'list,form'},
-    'account.move': {'name': 'Invoices / Bills', 'view_mode': 'list,form'},
-    'account.payment': {'name': 'Payments', 'view_mode': 'list,form'},
-    'crm.lead': {'name': 'CRM Pipeline', 'view_mode': 'kanban,list,form'},
+    'sale.order': {'name': 'Sales Orders', 'view_mode': 'list,form', 'search_fields': ('name', 'client_order_ref')},
+    'purchase.order': {'name': 'Purchase Orders', 'view_mode': 'list,form', 'search_fields': ('name', 'partner_ref')},
+    'mrp.production': {'name': 'Manufacturing Orders', 'view_mode': 'list,form', 'search_fields': ('name', 'origin')},
+    'stock.picking': {'name': 'Transfers', 'view_mode': 'list,form', 'search_fields': ('name', 'origin')},
+    'product.product': {'name': 'Products', 'view_mode': 'list,form', 'search_fields': ('name', 'default_code', 'barcode')},
+    'product.template': {'name': 'Products', 'view_mode': 'list,form', 'search_fields': ('name', 'default_code', 'barcode')},
+    'res.partner': {'name': 'Contacts', 'view_mode': 'list,form', 'search_fields': ('name', 'email', 'phone', 'mobile')},
+    'account.move': {'name': 'Invoices / Bills', 'view_mode': 'list,form', 'search_fields': ('name', 'ref', 'payment_reference')},
+    'account.payment': {'name': 'Payments', 'view_mode': 'list,form', 'search_fields': ('name', 'ref')},
+    'crm.lead': {'name': 'CRM Pipeline', 'view_mode': 'kanban,list,form', 'search_fields': ('name', 'email_from', 'phone')},
 }
 
 
@@ -34,6 +34,7 @@ class AiTestAssistantRun(models.Model):
 
     name = fields.Char(default=lambda self: self._default_name(), copy=False, required=True)
     prompt = fields.Text(required=True)
+    ui_context = fields.Text(string='Page Context', readonly=True, copy=False)
     user_id = fields.Many2one(
         'res.users',
         default=lambda self: self.env.user,
@@ -54,6 +55,7 @@ class AiTestAssistantRun(models.Model):
     ], default='draft', readonly=True, copy=False)
     scenario_type = fields.Selection([
         ('unknown', 'Unknown'),
+        ('sales', 'Sales'),
         ('manufacturing', 'Manufacturing'),
     ], default='unknown', readonly=True, copy=False)
     planner = fields.Selection([
@@ -71,6 +73,12 @@ class AiTestAssistantRun(models.Model):
         string='Tracked Records',
         readonly=True,
     )
+    command_log_ids = fields.One2many(
+        'ai.test.assistant.command.log',
+        'run_id',
+        string='Command Logs',
+        readonly=True,
+    )
     record_count = fields.Integer(compute='_compute_record_count')
 
     @api.model
@@ -83,9 +91,10 @@ class AiTestAssistantRun(models.Model):
             run.record_count = len(run.record_ref_ids)
 
     @api.model
-    def run_from_prompt(self, prompt):
+    def run_from_prompt(self, prompt, ui_context=None):
         run = self.create({
             'prompt': prompt,
+            'ui_context': json.dumps(ui_context or {}, indent=2),
             'user_id': self.env.user.id,
             'company_id': self.env.company.id,
         })
@@ -104,6 +113,7 @@ class AiTestAssistantRun(models.Model):
     def _execute(self):
         self.ensure_one()
         steps = []
+        self.command_log_ids.unlink()
         self.write({
             'state': 'running',
             'scenario_type': 'unknown',
@@ -112,8 +122,13 @@ class AiTestAssistantRun(models.Model):
             'step_log': False,
             'error': False,
         })
+        self._log_command('prompt', _('Received user prompt'), payload={
+            'prompt': self.prompt,
+            'ui_context': self._get_ui_context_dict(),
+        })
         try:
             plan = self._build_assistant_plan(self.prompt)
+            self._log_command('plan', _('Built assistant plan'), payload=plan)
             self.write({
                 'scenario_type': plan.get('scenario_type') or 'unknown',
                 'planner': plan.get('planner') or 'local',
@@ -139,6 +154,9 @@ class AiTestAssistantRun(models.Model):
                 'status': 'failed',
                 'message': message,
             })
+            self._log_command('error', _('Assistant run failed'), result={
+                'error': message,
+            }, status='failed')
             self.write({
                 'state': 'failed',
                 'error': message,
@@ -147,7 +165,58 @@ class AiTestAssistantRun(models.Model):
             })
             return self._response_payload(ok=False, error=message)
 
+    def _get_ui_context_dict(self):
+        self.ensure_one()
+        if not self.ui_context:
+            return {}
+        try:
+            loaded = json.loads(self.ui_context)
+            return loaded if isinstance(loaded, dict) else {}
+        except ValueError:
+            return {}
+
+    def _is_current_context_prompt(self, prompt):
+        text = ' '.join((prompt or '').lower().split())
+        return any(phrase in text for phrase in (
+            'where am i',
+            'where i am',
+            'where am i right now',
+            'where i am rightnow',
+            'current page',
+            'what page',
+            'which page',
+        ))
+
+    def _describe_current_context(self):
+        context = self._get_ui_context_dict()
+        title = context.get('title') or _('Unknown page')
+        app = context.get('app') or ''
+        breadcrumbs = context.get('breadcrumbs') or []
+        href = context.get('href') or context.get('pathname') or ''
+        pieces = []
+        if app:
+            pieces.append(_('App: %s') % app)
+        if breadcrumbs:
+            pieces.append(_('Breadcrumb: %s') % ' / '.join(breadcrumbs))
+        pieces.append(_('Browser title: %s') % title)
+        if href:
+            pieces.append(_('URL: %s') % href)
+        return _('You are currently on this Odoo screen: %s') % '; '.join(pieces)
+
     def _build_assistant_plan(self, prompt):
+        if self._is_current_context_prompt(prompt):
+            return {
+                'intent': 'chat',
+                'planner': 'local',
+                'scenario_type': 'unknown',
+                'response': self._describe_current_context(),
+            }
+        local_navigation_plan = self._build_local_navigation_plan(prompt)
+        if local_navigation_plan:
+            return local_navigation_plan
+        local_sales_plan = self._build_local_sales_plan(prompt)
+        if local_sales_plan:
+            return local_sales_plan
         if self._is_ai_enabled():
             return self._build_gemini_plan(prompt)
         local_plan = self._build_plan(prompt)
@@ -163,7 +232,30 @@ class AiTestAssistantRun(models.Model):
             result = self._run_manufacturing_plan(plan, steps)
             return {'summary': self._build_summary(result, steps, plan)}
 
+        if intent == 'create_sale_order':
+            plan['scenario_type'] = 'sales'
+            result = self._run_sale_order_plan(plan, steps)
+            return {
+                'summary': result['summary'],
+                'client_action': result['client_action'],
+            }
+
         if intent == 'open_model':
+            record_query = plan.get('record_query') or plan.get('record_name')
+            if record_query:
+                action, message = self._build_open_record_action(plan.get('model'), record_query)
+                steps.append({
+                    'status': 'passed',
+                    'message': message,
+                    'intent': 'open_record',
+                    'model': action['res_model'],
+                    'record_query': record_query,
+                    'res_id': action.get('res_id'),
+                })
+                return {
+                    'summary': message,
+                    'client_action': action,
+                }
             action = self._build_open_model_action(plan.get('model'))
             message = plan.get('response') or _('Opening %s.') % action['name']
             steps.append({
@@ -171,6 +263,24 @@ class AiTestAssistantRun(models.Model):
                 'message': message,
                 'intent': intent,
                 'model': action['res_model'],
+            })
+            return {
+                'summary': message,
+                'client_action': action,
+            }
+
+        if intent == 'open_record':
+            action, message = self._build_open_record_action(
+                plan.get('model'),
+                plan.get('record_query') or plan.get('record_name'),
+            )
+            steps.append({
+                'status': 'passed',
+                'message': message,
+                'intent': intent,
+                'model': action['res_model'],
+                'record_query': plan.get('record_query') or plan.get('record_name'),
+                'res_id': action.get('res_id'),
             })
             return {
                 'summary': message,
@@ -226,12 +336,16 @@ class AiTestAssistantRun(models.Model):
             'Available intents:\n'
             '- chat: answer the user briefly.\n'
             '- open_model: open one allowed Odoo model list/form. Allowed models: %(models)s.\n'
+            '- open_record: open one specific existing allowed Odoo record by name/number. Use record_query for the exact name/number the user provided.\n'
+            '- create_sale_order: create a draft sale order/quotation with a customer, one product, and one order line. Use order_name only when the user gives a name/reference/number.\n'
             '- run_manufacturing_test: create a safe test manufacturing order, confirm it, and verify stock moves and work orders.\n'
             '- unsupported: explain why no safe action exists yet.\n'
             'For "open sale order", choose open_model with model sale.order.\n'
+            'For "open sale order S00025" or "open s00025", choose open_record with model sale.order and record_query S00025.\n'
+            'For "create a sale order", choose create_sale_order. Do not confirm it unless the user explicitly says confirm.\n'
             'For manufacturing/MO/production-order test creation, choose run_manufacturing_test.\n'
             'If the user asks to delete, post payments, send emails, run Python, run SQL, or perform irreversible actions, choose unsupported.\n'
-            'Return JSON only with these keys: intent, response, model, product_name, quantity, complete_order.'
+            'Return JSON only with these keys: intent, response, model, record_query, order_name, customer_name, product_name, quantity, price_unit, confirm_order, complete_order.'
         ) % {'models': allowed_models}
 
         try:
@@ -250,12 +364,16 @@ class AiTestAssistantRun(models.Model):
 
         try:
             plan = json.loads(self._extract_json_text(output_text))
+            if isinstance(plan, str):
+                plan = json.loads(self._extract_json_text(plan))
         except ValueError as error:
             raise UserError(_('Gemini returned a plan that was not valid JSON: %s') % output_text[:500]) from error
+        if not isinstance(plan, dict):
+            raise UserError(_('Gemini returned an invalid plan type: %s') % type(plan).__name__)
 
         return self._normalize_ai_plan(plan, prompt)
 
-    def _request_gemini_text(self, prompt, system_prompt='', schema=False, temperature=0.2):
+    def _request_gemini_text(self, prompt, system_prompt='', schema=False, temperature=0.2, purpose='plan'):
         config = self._get_gemini_config()
         body = {
             'contents': [{
@@ -276,6 +394,14 @@ class AiTestAssistantRun(models.Model):
                 'responseJsonSchema': schema,
             })
 
+        self._log_command('gemini_request', _('Calling Gemini for %s') % purpose, payload={
+            'model': config['model'],
+            'purpose': purpose,
+            'has_schema': bool(schema),
+            'temperature': temperature,
+            'prompt': prompt,
+            'system_prompt': system_prompt,
+        })
         try:
             response = requests.post(
                 '%s/models/%s:generateContent' % (DEFAULT_GEMINI_BASE_URL, config['model']),
@@ -287,17 +413,32 @@ class AiTestAssistantRun(models.Model):
                 timeout=45,
             )
         except requests.exceptions.RequestException as error:
+            self._log_command('gemini_response', _('Gemini connection failed'), result={
+                'error': str(error),
+            }, status='failed')
             raise UserError(_('Could not connect to Gemini: %s') % error) from error
 
         if response.status_code >= 400:
+            self._log_command('gemini_response', _('Gemini HTTP request failed'), result={
+                'status_code': response.status_code,
+                'body': response.text[:2000],
+            }, status='failed')
             raise UserError(_('Gemini request failed (HTTP %s): %s') % (response.status_code, response.text[:500]))
 
         try:
             payload = response.json()
         except ValueError as error:
+            self._log_command('gemini_response', _('Gemini returned invalid JSON'), result={
+                'body': response.text[:2000],
+            }, status='failed')
             raise UserError(_('Gemini returned a non-JSON response.')) from error
 
-        return self._extract_gemini_output_text(payload)
+        output_text = self._extract_gemini_output_text(payload)
+        self._log_command('gemini_response', _('Received Gemini response'), result={
+            'text': output_text,
+            'candidate_count': len(payload.get('candidates') or []),
+        })
+        return output_text
 
     def _gemini_plan_schema(self):
         return {
@@ -305,12 +446,17 @@ class AiTestAssistantRun(models.Model):
             'properties': {
                 'intent': {
                     'type': 'string',
-                    'enum': ['chat', 'open_model', 'run_manufacturing_test', 'unsupported'],
+                    'enum': ['chat', 'open_model', 'open_record', 'create_sale_order', 'run_manufacturing_test', 'unsupported'],
                 },
                 'response': {'type': 'string'},
                 'model': {'type': 'string'},
+                'record_query': {'type': 'string'},
+                'order_name': {'type': 'string'},
+                'customer_name': {'type': 'string'},
                 'product_name': {'type': 'string'},
                 'quantity': {'type': 'number'},
+                'price_unit': {'type': 'number'},
+                'confirm_order': {'type': 'boolean'},
                 'complete_order': {'type': 'boolean'},
             },
             'required': ['intent', 'response'],
@@ -341,22 +487,170 @@ class AiTestAssistantRun(models.Model):
         normalized = {
             'intent': intent,
             'planner': 'gemini',
-            'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'unknown',
+            'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'sales' if intent == 'create_sale_order' else 'unknown',
             'response': plan.get('response') or '',
             'model': plan.get('model') or '',
+            'record_query': plan.get('record_query') or plan.get('record_name') or '',
+            'order_name': plan.get('order_name') or self._extract_order_name(prompt),
+            'customer_name': plan.get('customer_name') or self._extract_customer_name(prompt),
             'product_name': plan.get('product_name') or self._extract_product_name(prompt),
             'quantity': self._safe_float(plan.get('quantity'), self._extract_quantity(prompt)),
+            'price_unit': self._safe_float(plan.get('price_unit'), self._extract_price_unit(prompt)),
+            'confirm_order': bool(plan.get('confirm_order')),
             'complete_order': bool(plan.get('complete_order')),
             'with_workorder': True,
         }
-        if normalized['intent'] == 'open_model' and normalized['model'] not in OPEN_MODEL_ACTIONS:
+        if normalized['intent'] == 'open_model' and normalized['record_query']:
+            normalized['intent'] = 'open_record'
+        if normalized['intent'] == 'open_model':
+            extracted_query = self._extract_record_query(prompt, normalized['model'])
+            if extracted_query:
+                normalized['intent'] = 'open_record'
+                normalized['record_query'] = extracted_query
+        if normalized['intent'] == 'open_record' and not normalized['record_query']:
+            normalized['record_query'] = self._extract_record_query(prompt, normalized['model'])
+        if normalized['intent'] in ('open_model', 'open_record') and normalized['model'] not in OPEN_MODEL_ACTIONS:
             return {
                 'intent': 'unsupported',
                 'planner': 'gemini',
                 'scenario_type': 'unknown',
                 'response': _('I can only open approved Odoo areas right now. The requested model is not allowlisted.'),
-            }
+        }
         return normalized
+
+    def _build_local_navigation_plan(self, prompt):
+        text = ' '.join((prompt or '').lower().split())
+        if not any(word in text for word in ('open', 'show', 'view', 'go to')):
+            return False
+
+        if 'sale' in text and 'order' in text:
+            record_query = self._extract_record_query(prompt, 'sale.order')
+            if record_query:
+                return {
+                    'intent': 'open_record',
+                    'planner': 'local',
+                    'scenario_type': 'unknown',
+                    'response': _('Opening sale order %s.') % record_query,
+                    'model': 'sale.order',
+                    'record_query': record_query,
+                }
+            return {
+                'intent': 'open_model',
+                'planner': 'local',
+                'scenario_type': 'unknown',
+                'response': _('Opening Sales Orders.'),
+                'model': 'sale.order',
+            }
+
+        sale_order_number = self._extract_record_query(prompt, 'sale.order')
+        if sale_order_number:
+            return {
+                'intent': 'open_record',
+                'planner': 'local',
+                'scenario_type': 'unknown',
+                'response': _('Opening sale order %s.') % sale_order_number,
+                'model': 'sale.order',
+                'record_query': sale_order_number,
+            }
+
+        return False
+
+    def _build_local_sales_plan(self, prompt):
+        text = ' '.join((prompt or '').lower().split())
+        if 'sale' not in text or 'order' not in text:
+            return False
+        if not any(word in text for word in ('create', 'make', 'new', 'generate', 'test')):
+            return False
+        return {
+            'intent': 'create_sale_order',
+            'planner': 'local',
+            'scenario_type': 'sales',
+            'response': _('Creating a draft sale order.'),
+            'order_name': self._extract_order_name(prompt),
+            'customer_name': self._extract_customer_name(prompt),
+            'product_name': self._extract_sale_product_name(prompt),
+            'quantity': self._extract_quantity(prompt),
+            'price_unit': self._extract_price_unit(prompt),
+            'confirm_order': any(word in text for word in ('confirm', 'confirmed', 'validate')),
+        }
+
+    def _extract_order_name(self, prompt):
+        text = prompt or ''
+        for pattern in (
+            r'\b(?:sale\s+order\s+)?(?:name|named|number|reference|ref)\s*(?:is|=|:)?\s*([a-zA-Z0-9][a-zA-Z0-9_./-]{0,80})',
+            r'\bSO\s*([0-9]+)\b',
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                if pattern.startswith(r'\bSO'):
+                    return 'SO%s' % match.group(1)
+                return match.group(1).strip(' "\'.,;:')
+        return ''
+
+    def _extract_customer_name(self, prompt):
+        text = prompt or ''
+        for pattern in (
+            r'\b(?:customer|client|partner)\s+(?:named|called|name)?\s*([a-zA-Z0-9][a-zA-Z0-9 _.-]{1,80})',
+            r'\bfor\s+(?:customer|client|partner)\s+([a-zA-Z0-9][a-zA-Z0-9 _.-]{1,80})',
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                name = re.split(
+                    r'\s+(?:with|and|then|product|item|qty|quantity|price|confirm)\b|[,.;]',
+                    match.group(1),
+                    maxsplit=1,
+                    flags=re.IGNORECASE,
+                )[0].strip(' "\'.,;:')
+                if name:
+                    return name[:80]
+        order_name = self._extract_order_name(prompt)
+        return _('AI Test Customer %s') % order_name if order_name else _('AI Test Customer')
+
+    def _extract_sale_product_name(self, prompt):
+        text = prompt or ''
+        for pattern in (
+            r'\b(?:product|item)\s+(?:named|called|name)?\s*([a-zA-Z0-9][a-zA-Z0-9 _.-]{1,80})',
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                name = re.split(
+                    r'\s+(?:for|customer|client|partner|qty|quantity|price|confirm)\b|[,.;]',
+                    match.group(1),
+                    maxsplit=1,
+                    flags=re.IGNORECASE,
+                )[0].strip(' "\'.,;:')
+                if name:
+                    return name[:80]
+        order_name = self._extract_order_name(prompt)
+        return _('AI Test Sale Product %s') % order_name if order_name else _('AI Test Sale Product')
+
+    def _extract_price_unit(self, prompt):
+        for pattern in (
+            r'(?:price|unit price)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)',
+            r'\$(\d+(?:\.\d+)?)',
+        ):
+            match = re.search(pattern, prompt or '', re.IGNORECASE)
+            if match:
+                return max(float(match.group(1)), 0.01)
+        return 100.0
+
+    def _extract_record_query(self, prompt, model_name):
+        text = prompt or ''
+        quoted = re.search(r'["\']([^"\']{2,120})["\']', text)
+        if quoted:
+            return quoted.group(1).strip()
+        if model_name == 'sale.order':
+            match = re.search(r'\bS0*\d+\b', text, re.IGNORECASE)
+            if match:
+                return match.group(0).upper()
+        for pattern in (
+            r'\b(?:name|named|number|reference|ref)\s+([a-zA-Z0-9][a-zA-Z0-9_./ -]{1,80})',
+            r'\bopen\s+(?:the\s+)?(?:record|order|document)?\s*([a-zA-Z0-9][a-zA-Z0-9_./-]{1,80})',
+        ):
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                return match.group(1).strip(' "\'.,;:')
+        return ''
 
     def _safe_float(self, value, default):
         try:
@@ -372,13 +666,108 @@ class AiTestAssistantRun(models.Model):
         if model_name not in self.env.registry.models:
             raise UserError(_('The model %s is not installed in this database.') % model_name)
         action_info = OPEN_MODEL_ACTIONS[model_name]
+        view_modes = [mode.strip() for mode in action_info['view_mode'].split(',') if mode.strip()]
         return {
             'type': 'ir.actions.act_window',
             'name': action_info['name'],
             'res_model': model_name,
             'view_mode': action_info['view_mode'],
+            'views': [[False, mode] for mode in view_modes],
             'target': 'current',
         }
+
+    def _build_open_record_action(self, model_name, record_query):
+        if not record_query:
+            raise UserError(_('Please provide the record name or number to open.'))
+        action_info = OPEN_MODEL_ACTIONS.get(model_name)
+        if not action_info:
+            raise UserError(_('That Odoo area is not allowlisted for the assistant yet.'))
+        if model_name not in self.env.registry.models:
+            raise UserError(_('The model %s is not installed in this database.') % model_name)
+
+        record, domain, exact = self._find_allowed_record(model_name, record_query)
+        if not record:
+            raise UserError(_('I could not find %(model)s matching "%(query)s".') % {
+                'model': action_info['name'],
+                'query': record_query,
+            })
+        if len(record) > 1:
+            action = self._build_open_model_action(model_name)
+            action.update({
+                'name': _('Matching %s') % action_info['name'],
+                'domain': domain,
+            })
+            message = _('I found multiple %(model)s matching "%(query)s", so I opened the filtered list.') % {
+                'model': action_info['name'],
+                'query': record_query,
+            }
+            self._log_command('open_record', message, payload={
+                'model': model_name,
+                'record_query': record_query,
+                'domain': domain,
+            }, result={'match_count': len(record)})
+            return action, message
+
+        record = record[0]
+        message = _('Opening %(model)s %(record)s.') % {
+            'model': action_info['name'][:-1] if action_info['name'].endswith('s') else action_info['name'],
+            'record': record.display_name,
+        }
+        action = {
+            'type': 'ir.actions.act_window',
+            'name': record.display_name,
+            'res_model': model_name,
+            'res_id': record.id,
+            'view_mode': 'form',
+            'views': [[False, 'form']],
+            'target': 'current',
+        }
+        self._log_command('open_record', message, payload={
+            'model': model_name,
+            'record_query': record_query,
+            'exact': exact,
+        }, result={
+            'res_id': record.id,
+            'display_name': record.display_name,
+        })
+        return action, message
+
+    def _build_record_form_action(self, record):
+        return {
+            'type': 'ir.actions.act_window',
+            'name': record.display_name,
+            'res_model': record._name,
+            'res_id': record.id,
+            'view_mode': 'form',
+            'views': [[False, 'form']],
+            'target': 'current',
+        }
+
+    def _find_allowed_record(self, model_name, record_query):
+        model = self.env[model_name].with_context(active_test=False)
+        fields_to_search = [
+            field for field in OPEN_MODEL_ACTIONS[model_name].get('search_fields', ())
+            if field in model._fields
+        ]
+        if not fields_to_search:
+            return model.browse(), [], False
+
+        exact_domain = self._or_domain([(field, '=', record_query) for field in fields_to_search])
+        exact_matches = model.search(exact_domain, limit=2)
+        if exact_matches:
+            return exact_matches, exact_domain, True
+
+        fuzzy_domain = self._or_domain([(field, 'ilike', record_query) for field in fields_to_search])
+        fuzzy_matches = model.search(fuzzy_domain, limit=2)
+        return fuzzy_matches, fuzzy_domain, False
+
+    def _or_domain(self, conditions):
+        if not conditions:
+            return []
+        domain = [conditions[0]]
+        for condition in conditions[1:]:
+            domain = ['|'] + domain + [condition]
+        return domain
 
     def _build_plan(self, prompt):
         text = (prompt or '').lower()
@@ -449,6 +838,121 @@ class AiTestAssistantRun(models.Model):
             if match:
                 return max(float(match.group(1)), 0.01)
         return 1.0
+
+    def _run_sale_order_plan(self, plan, steps):
+        partner, partner_created = self._find_or_create_sale_customer(plan.get('customer_name'))
+        self._add_step(
+            steps,
+            'created' if partner_created else 'passed',
+            _('Created customer %s') % partner.display_name if partner_created else _('Using customer %s') % partner.display_name,
+            partner if partner_created else False,
+        )
+
+        product, product_created = self._find_or_create_sale_product(
+            plan.get('product_name'),
+            plan.get('price_unit') or 100.0,
+        )
+        self._add_step(
+            steps,
+            'created' if product_created else 'passed',
+            _('Created product %s') % product.display_name if product_created else _('Using product %s') % product.display_name,
+            product if product_created else False,
+        )
+
+        sale_order = self._create_sale_order(plan, partner, product)
+        self._add_step(steps, 'created', _('Created sale order %s') % sale_order.display_name, sale_order)
+
+        if plan.get('confirm_order'):
+            sale_order.action_confirm()
+            self._add_step(steps, 'passed', _('Confirmed sale order %s') % sale_order.display_name, sale_order)
+
+        self._assert_step(
+            steps,
+            bool(sale_order.order_line),
+            _('Sale order line was created.'),
+            _('No sale order line was created.'),
+        )
+        self._log_command('create_sale_order', _('Created sale order'), payload=plan, result={
+            'res_id': sale_order.id,
+            'name': sale_order.name,
+            'partner': partner.display_name,
+            'product': product.display_name,
+            'state': sale_order.state,
+        })
+
+        summary = _('Created sale order %(order)s for %(customer)s with %(quantity)s x %(product)s.') % {
+            'order': sale_order.display_name,
+            'customer': partner.display_name,
+            'quantity': plan.get('quantity') or 1.0,
+            'product': product.display_name,
+        }
+        return {
+            'sale_order': sale_order,
+            'summary': summary,
+            'client_action': self._build_record_form_action(sale_order),
+        }
+
+    def _find_or_create_sale_customer(self, customer_name):
+        customer_name = (customer_name or _('AI Test Customer')).strip()
+        partner = self.env['res.partner'].search([('name', '=', customer_name)], limit=1)
+        if partner:
+            return partner, False
+        partner = self.env['res.partner'].create({
+            'name': customer_name,
+            'customer_rank': 1,
+        })
+        return partner, True
+
+    def _find_or_create_sale_product(self, product_name, price_unit):
+        product_name = (product_name or _('AI Test Sale Product')).strip()
+        product = self.env['product.product'].search([('name', '=', product_name)], limit=1)
+        if product:
+            return product, False
+        uom = self.env.ref('uom.product_uom_unit', raise_if_not_found=False)
+        values = {
+            'name': product_name,
+            'default_code': 'AI-SALE-%s' % self.id,
+            'type': 'consu',
+            'sale_ok': True,
+            'purchase_ok': False,
+            'list_price': price_unit or 100.0,
+        }
+        if 'is_storable' in self.env['product.template']._fields:
+            values['is_storable'] = False
+        if uom:
+            values['uom_id'] = uom.id
+            if 'uom_po_id' in self.env['product.template']._fields:
+                values['uom_po_id'] = uom.id
+        template = self.env['product.template'].with_company(self.company_id).create(values)
+        return template.product_variant_id, True
+
+    def _create_sale_order(self, plan, partner, product):
+        order_name = (plan.get('order_name') or '').strip()
+        quantity = plan.get('quantity') or 1.0
+        price_unit = plan.get('price_unit') or product.lst_price or 100.0
+        values = {
+            'partner_id': partner.id,
+            'company_id': self.company_id.id,
+            'client_order_ref': order_name or self.name,
+            'order_line': [(0, 0, self._build_sale_order_line_values(product, quantity, price_unit))],
+        }
+        if order_name:
+            values['name'] = order_name
+        return self.env['sale.order'].with_company(self.company_id).create(values)
+
+    def _build_sale_order_line_values(self, product, quantity, price_unit):
+        line_values = {
+            'product_id': product.id,
+            'name': product.display_name,
+            'product_uom_qty': quantity,
+            'price_unit': price_unit,
+        }
+        line_model = self.env['sale.order.line']
+        if 'product_uom_id' in line_model._fields:
+            line_values['product_uom_id'] = product.uom_id.id
+        elif 'product_uom' in line_model._fields:
+            line_values['product_uom'] = product.uom_id.id
+        return line_values
 
     def _run_manufacturing_plan(self, plan, steps):
         product = self._create_test_product(plan['product_name'], 'FG')
@@ -677,11 +1181,24 @@ class AiTestAssistantRun(models.Model):
             response = self._request_gemini_text(
                 prompt=context,
                 system_prompt=system_prompt,
+                purpose='summary',
             )
         except Exception:
             _logger.exception('Gemini could not summarize the assistant run')
             return fallback
         return response or fallback
+
+    def _log_command(self, command_type, summary, payload=False, result=False, status='ok'):
+        self.ensure_one()
+        self.env['ai.test.assistant.command.log'].create({
+            'run_id': self.id,
+            'sequence': len(self.command_log_ids) + 1,
+            'command_type': command_type,
+            'status': status,
+            'summary': summary,
+            'payload': json.dumps(payload or {}, indent=2, default=str),
+            'result': json.dumps(result or {}, indent=2, default=str),
+        })
 
     def _response_payload(self, ok, summary=False, error=False, client_action=False):
         self.ensure_one()
@@ -734,5 +1251,28 @@ class AiTestAssistantRecordRef(models.Model):
             'res_model': self.res_model,
             'res_id': self.res_id,
             'view_mode': 'form',
+            'views': [[False, 'form']],
             'target': 'current',
         }
+
+
+class AiTestAssistantCommandLog(models.Model):
+    _name = 'ai.test.assistant.command.log'
+    _description = 'AI Test Assistant Command Log'
+    _order = 'run_id desc, sequence asc, id asc'
+
+    run_id = fields.Many2one(
+        'ai.test.assistant.run',
+        required=True,
+        ondelete='cascade',
+    )
+    sequence = fields.Integer(default=10, readonly=True)
+    command_type = fields.Char(required=True, readonly=True)
+    status = fields.Selection([
+        ('ok', 'OK'),
+        ('failed', 'Failed'),
+        ('info', 'Info'),
+    ], default='ok', readonly=True)
+    summary = fields.Char(readonly=True)
+    payload = fields.Text(readonly=True)
+    result = fields.Text(readonly=True)

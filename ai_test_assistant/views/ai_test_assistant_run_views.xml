@@ -57,6 +57,43 @@
                         <page string="Steps">
                             <field name="step_log" nolabel="1"/>
                         </page>
+                        <page string="Command Logs">
+                            <field name="command_log_ids" nolabel="1">
+                                <list create="false" edit="false" delete="false">
+                                    <field name="sequence"/>
+                                    <field name="command_type"/>
+                                    <field name="status" widget="badge" decoration-success="status == 'ok'" decoration-danger="status == 'failed'" decoration-info="status == 'info'"/>
+                                    <field name="summary"/>
+                                    <field name="create_date"/>
+                                </list>
+                                <form create="false" edit="false" delete="false">
+                                    <sheet>
+                                        <group>
+                                            <field name="sequence"/>
+                                            <field name="command_type"/>
+                                            <field name="status"/>
+                                            <field name="summary"/>
+                                        </group>
+                                        <notebook>
+                                            <page string="Payload">
+                                                <field name="payload" nolabel="1"/>
+                                            </page>
+                                            <page string="Result">
+                                                <field name="result" nolabel="1"/>
+                                            </page>
+                                        </notebook>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Debug Data">
+                            <group string="Page Context">
+                                <field name="ui_context" nolabel="1"/>
+                            </group>
+                            <group string="AI Plan">
+                                <field name="ai_plan" nolabel="1"/>
+                            </group>
+                        </page>
                         <page string="Records">
                             <field name="record_ref_ids" nolabel="1">
                                 <list create="false" edit="false" delete="false">

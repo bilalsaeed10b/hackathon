@@ -1,3 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_ai_test_assistant_run_user,access_ai_test_assistant_run_user,model_ai_test_assistant_run,base.group_user,1,1,1,1
 access_ai_test_assistant_record_ref_user,access_ai_test_assistant_record_ref_user,model_ai_test_assistant_record_ref,base.group_user,1,1,1,1
+access_ai_test_assistant_command_log_user,access_ai_test_assistant_command_log_user,model_ai_test_assistant_command_log,base.group_user,1,1,1,1

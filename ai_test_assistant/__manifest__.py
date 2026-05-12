@@ -8,7 +8,7 @@
 AI Test Assistant adds a floating backend widget and a safe, allowlisted
 scenario runner for creating and verifying test records.
 """,
-    'depends': ['web', 'mrp', 'stock'],
+    'depends': ['web', 'mrp', 'stock', 'sale_management'],
     'data': [
         'security/ir.model.access.csv',
         'views/res_config_settings_views.xml',

@@ -55,7 +55,10 @@ export class AiTestAssistantWidget extends Component {
         this.state.running = true;
 
         try {
-            const result = await rpc("/ai_test_assistant/run", { prompt });
+            const result = await rpc("/ai_test_assistant/run", {
+                prompt,
+                ui_context: this._collectContext(),
+            });
             this.state.lastRunId = result.run_id || false;
             if (result.ok) {
                 this._addMessage("assistant", result.summary || "Done.");
@@ -135,6 +138,28 @@ export class AiTestAssistantWidget extends Component {
             author,
             body,
         });
+    }
+
+    _collectContext() {
+        const text = (selector) => {
+            const element = document.querySelector(selector);
+            return element?.textContent?.trim() || "";
+        };
+        const allText = (selector) => {
+            return Array.from(document.querySelectorAll(selector))
+                .map((element) => element.textContent?.trim())
+                .filter(Boolean)
+                .slice(-8);
+        };
+        return {
+            href: window.location.href,
+            pathname: window.location.pathname,
+            hash: window.location.hash,
+            title: document.title,
+            app: text(".o_menu_brand"),
+            heading: text(".o_control_panel .o_breadcrumb, .o_breadcrumb"),
+            breadcrumbs: allText(".o_breadcrumb a, .o_breadcrumb .active, .breadcrumb-item"),
+        };
     }
 }
 
