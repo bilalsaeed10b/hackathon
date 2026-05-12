@@ -7,18 +7,15 @@
         <field name="arch" type="xml">
             <xpath expr="//form" position="inside">
                 <app string="AI Test Assistant" name="ai_test_assistant">
-                    <block title="AI Planner" name="ai_test_assistant_planner_block">
-                        <setting string="Use AI Planner" help="Let OpenAI interpret requests and choose from safe Odoo actions.">
+                    <block title="Gemini Planner" name="ai_test_assistant_planner_block">
+                        <setting string="Use Gemini Planner" help="Let Gemini interpret requests and choose from safe Odoo actions.">
                             <field name="ai_test_assistant_ai_enabled"/>
                         </setting>
-                        <setting string="OpenAI API Key" help="Stored in Odoo system parameters and used only server-side.">
-                            <field name="ai_test_assistant_openai_api_key" password="True"/>
+                        <setting string="Google AI API Key" help="Stored in Odoo system parameters and used only server-side.">
+                            <field name="ai_test_assistant_google_api_key" password="True"/>
                         </setting>
-                        <setting string="OpenAI Model" help="Model used to plan assistant responses and actions.">
-                            <field name="ai_test_assistant_openai_model"/>
-                        </setting>
-                        <setting string="OpenAI Base URL" help="Change only if using a compatible gateway.">
-                            <field name="ai_test_assistant_openai_base_url"/>
+                        <setting string="Gemini Model" help="Model used to plan assistant responses and explain test results.">
+                            <field name="ai_test_assistant_gemini_model"/>
                         </setting>
                     </block>
                 </app>

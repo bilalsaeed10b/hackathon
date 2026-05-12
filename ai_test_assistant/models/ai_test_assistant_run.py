@@ -10,8 +10,8 @@ from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
 
-DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
-DEFAULT_OPENAI_MODEL = 'gpt-4o-mini'
+DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
+DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
 
 OPEN_MODEL_ACTIONS = {
     'sale.order': {'name': 'Sales Orders', 'view_mode': 'list,form'},
@@ -58,7 +58,8 @@ class AiTestAssistantRun(models.Model):
     ], default='unknown', readonly=True, copy=False)
     planner = fields.Selection([
         ('local', 'Local Safe Planner'),
-        ('openai', 'OpenAI Planner'),
+        ('gemini', 'Gemini Planner'),
+        ('openai', 'Legacy OpenAI Planner'),
     ], default='local', readonly=True, required=True)
     ai_plan = fields.Text(readonly=True, copy=False)
     result_summary = fields.Text(readonly=True, copy=False)
@@ -148,7 +149,7 @@ class AiTestAssistantRun(models.Model):
 
     def _build_assistant_plan(self, prompt):
         if self._is_ai_enabled():
-            return self._build_openai_plan(prompt)
+            return self._build_gemini_plan(prompt)
         local_plan = self._build_plan(prompt)
         local_plan['intent'] = 'run_manufacturing_test'
         local_plan['planner'] = 'local'
@@ -160,7 +161,7 @@ class AiTestAssistantRun(models.Model):
         if intent == 'run_manufacturing_test':
             plan['scenario_type'] = 'manufacturing'
             result = self._run_manufacturing_plan(plan, steps)
-            return {'summary': self._build_summary(result, steps)}
+            return {'summary': self._build_summary(result, steps, plan)}
 
         if intent == 'open_model':
             action = self._build_open_model_action(plan.get('model'))
@@ -197,28 +198,26 @@ class AiTestAssistantRun(models.Model):
         )
         return str(value).lower() not in ('false', '0', 'no', 'off')
 
-    def _get_openai_config(self):
+    def _get_gemini_config(self):
         icp = self.env['ir.config_parameter'].sudo()
         api_key = (
-            icp.get_param('ai_test_assistant.openai_api_key', default='')
-            or os.environ.get('OPENAI_API_KEY')
+            icp.get_param('ai_test_assistant.google_api_key', default='')
+            or icp.get_param('ai.google_key', default='')
+            or os.environ.get('GOOGLE_API_KEY')
+            or os.environ.get('ODOO_AI_GEMINI_TOKEN')
             or ''
         ).strip()
-        model = (icp.get_param('ai_test_assistant.openai_model', default=DEFAULT_OPENAI_MODEL) or DEFAULT_OPENAI_MODEL).strip()
-        base_url = (icp.get_param('ai_test_assistant.openai_base_url', default=DEFAULT_OPENAI_BASE_URL) or DEFAULT_OPENAI_BASE_URL).strip().rstrip('/')
+        model = (icp.get_param('ai_test_assistant.gemini_model', default=DEFAULT_GEMINI_MODEL) or DEFAULT_GEMINI_MODEL).strip()
         if not api_key:
             raise UserError(_(
-                'OpenAI is not configured yet. Add an API key in Settings > AI Test Assistant, then try again.'
+                'Gemini is not configured yet. Add a Google AI API key in Settings > AI Test Assistant, then try again.'
             ))
         return {
             'api_key': api_key,
             'model': model,
-            'base_url': base_url,
         }
 
-    def _build_openai_plan(self, prompt):
-        config = self._get_openai_config()
-        schema = self._openai_plan_schema()
+    def _build_gemini_plan(self, prompt):
         allowed_models = ', '.join('%s (%s)' % (model, info['name']) for model, info in OPEN_MODEL_ACTIONS.items())
         system_prompt = _(
             'You are an AI assistant embedded in Odoo for developers and QA.\n'
@@ -232,63 +231,77 @@ class AiTestAssistantRun(models.Model):
             'For "open sale order", choose open_model with model sale.order.\n'
             'For manufacturing/MO/production-order test creation, choose run_manufacturing_test.\n'
             'If the user asks to delete, post payments, send emails, run Python, run SQL, or perform irreversible actions, choose unsupported.\n'
-            'Return JSON only.'
+            'Return JSON only with these keys: intent, response, model, product_name, quantity, complete_order.'
         ) % {'models': allowed_models}
 
-        payload = {
-            'model': config['model'],
-            'input': [
-                {'role': 'system', 'content': system_prompt},
-                {'role': 'user', 'content': prompt},
-            ],
-            'text': {
-                'format': {
-                    'type': 'json_schema',
-                    'name': 'odoo_assistant_plan',
-                    'description': 'Safe Odoo assistant plan',
-                    'schema': schema,
-                    'strict': False,
-                },
-            },
-        }
-        headers = {
-            'Authorization': 'Bearer %s' % config['api_key'],
-            'Content-Type': 'application/json',
-        }
-
         try:
-            response = requests.post(
-                '%s/responses' % config['base_url'],
-                headers=headers,
-                json=payload,
-                timeout=45,
+            output_text = self._request_gemini_text(
+                prompt=prompt,
+                system_prompt=system_prompt,
+                schema=self._gemini_plan_schema(),
             )
-        except requests.exceptions.RequestException as error:
-            raise UserError(_('Could not connect to OpenAI: %s') % error) from error
+        except UserError:
+            raise
+        except Exception as error:
+            raise UserError(_('Gemini planner request failed: %s') % error) from error
 
-        if response.status_code >= 400:
-            raise UserError(_('OpenAI request failed (HTTP %s): %s') % (response.status_code, response.text[:500]))
-
-        try:
-            body = response.json()
-        except ValueError as error:
-            raise UserError(_('OpenAI returned a non-JSON response.')) from error
-
-        output_text = self._extract_openai_output_text(body)
         if not output_text:
-            raise UserError(_('OpenAI did not return a usable plan.'))
+            raise UserError(_('Gemini did not return a usable plan.'))
 
         try:
-            plan = json.loads(output_text)
+            plan = json.loads(self._extract_json_text(output_text))
         except ValueError as error:
-            raise UserError(_('OpenAI returned a plan that was not valid JSON: %s') % output_text[:500]) from error
+            raise UserError(_('Gemini returned a plan that was not valid JSON: %s') % output_text[:500]) from error
 
         return self._normalize_ai_plan(plan, prompt)
 
-    def _openai_plan_schema(self):
+    def _request_gemini_text(self, prompt, system_prompt='', schema=False, temperature=0.2):
+        config = self._get_gemini_config()
+        body = {
+            'contents': [{
+                'role': 'user',
+                'parts': [{'text': prompt}],
+            }],
+            'generationConfig': {
+                'temperature': temperature,
+            },
+        }
+        if system_prompt:
+            body['systemInstruction'] = {
+                'parts': [{'text': system_prompt}],
+            }
+        if schema:
+            body['generationConfig'].update({
+                'responseMimeType': 'application/json',
+                'responseJsonSchema': schema,
+            })
+
+        try:
+            response = requests.post(
+                '%s/models/%s:generateContent' % (DEFAULT_GEMINI_BASE_URL, config['model']),
+                headers={
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': config['api_key'],
+                },
+                json=body,
+                timeout=45,
+            )
+        except requests.exceptions.RequestException as error:
+            raise UserError(_('Could not connect to Gemini: %s') % error) from error
+
+        if response.status_code >= 400:
+            raise UserError(_('Gemini request failed (HTTP %s): %s') % (response.status_code, response.text[:500]))
+
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise UserError(_('Gemini returned a non-JSON response.')) from error
+
+        return self._extract_gemini_output_text(payload)
+
+    def _gemini_plan_schema(self):
         return {
             'type': 'object',
-            'additionalProperties': False,
             'properties': {
                 'intent': {
                     'type': 'string',
@@ -303,21 +316,31 @@ class AiTestAssistantRun(models.Model):
             'required': ['intent', 'response'],
         }
 
-    def _extract_openai_output_text(self, body):
-        if body.get('output_text'):
-            return body['output_text']
+    def _extract_gemini_output_text(self, payload):
         texts = []
-        for item in body.get('output', []):
-            for content in item.get('content', []):
-                if content.get('type') in ('output_text', 'text'):
-                    texts.append(content.get('text') or '')
-        return ''.join(texts).strip()
+        for candidate in payload.get('candidates') or []:
+            content = candidate.get('content') or {}
+            for part in content.get('parts') or []:
+                if part.get('text'):
+                    texts.append(part['text'])
+        return '\n'.join(texts).strip()
+
+    def _extract_json_text(self, text):
+        text = (text or '').strip()
+        fenced = re.search(r'```(?:json)?\s*(.*?)```', text, re.IGNORECASE | re.DOTALL)
+        if fenced:
+            return fenced.group(1).strip()
+        start = text.find('{')
+        end = text.rfind('}')
+        if start >= 0 and end > start:
+            return text[start:end + 1]
+        return text
 
     def _normalize_ai_plan(self, plan, prompt):
         intent = plan.get('intent') or 'unsupported'
         normalized = {
             'intent': intent,
-            'planner': 'openai',
+            'planner': 'gemini',
             'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'unknown',
             'response': plan.get('response') or '',
             'model': plan.get('model') or '',
@@ -329,7 +352,7 @@ class AiTestAssistantRun(models.Model):
         if normalized['intent'] == 'open_model' and normalized['model'] not in OPEN_MODEL_ACTIONS:
             return {
                 'intent': 'unsupported',
-                'planner': 'openai',
+                'planner': 'gemini',
                 'scenario_type': 'unknown',
                 'response': _('I can only open approved Odoo areas right now. The requested model is not allowlisted.'),
             }
@@ -620,8 +643,8 @@ class AiTestAssistantRun(models.Model):
                     'notes': str(error),
                 })
 
-    def _build_summary(self, result, steps):
-        return _(
+    def _build_summary(self, result, steps, plan=False):
+        fallback = _(
             'Manufacturing test completed: MO %(mo)s is %(state)s. '
             '%(raw)d raw moves, %(finished)d finished moves, and %(workorders)d work orders were verified.'
         ) % {
@@ -631,6 +654,34 @@ class AiTestAssistantRun(models.Model):
             'finished': result['finished_move_count'],
             'workorders': result['workorder_count'],
         }
+        if not self._is_ai_enabled() or (plan or {}).get('planner') != 'gemini':
+            return fallback
+        return self._build_gemini_conclusion(result, steps, fallback)
+
+    def _build_gemini_conclusion(self, result, steps, fallback):
+        context = json.dumps({
+            'manufacturing_order': result['production'].display_name,
+            'state': result['state'],
+            'quantity': result['quantity'],
+            'raw_move_count': result['raw_move_count'],
+            'finished_move_count': result['finished_move_count'],
+            'workorder_count': result['workorder_count'],
+            'steps': steps,
+        }, indent=2)
+        system_prompt = _(
+            'You are concluding an Odoo QA test from verified server-side facts.\n'
+            'Do not invent records or checks. State whether the scenario passed and briefly why.\n'
+            'Keep the answer under 60 words.'
+        )
+        try:
+            response = self._request_gemini_text(
+                prompt=context,
+                system_prompt=system_prompt,
+            )
+        except Exception:
+            _logger.exception('Gemini could not summarize the assistant run')
+            return fallback
+        return response or fallback
 
     def _response_payload(self, ok, summary=False, error=False, client_action=False):
         self.ensure_one()
