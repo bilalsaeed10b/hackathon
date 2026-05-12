@@ -20,7 +20,7 @@ class ResCompany(models.Model):
     )
     backend_theme_decorative_backgrounds = fields.Boolean(
         string='Enable Decorative Backgrounds',
-        default=True,
+        default=False,
     )
     backend_theme_background_style = fields.Selection(
         [

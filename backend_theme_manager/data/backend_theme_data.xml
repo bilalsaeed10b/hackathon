@@ -18,6 +18,7 @@
         <field name="description">A glassmorphic wallet-inspired theme with translucent surfaces and a premium app shell.</field>
         <field name="category">glass</field>
         <field name="sequence">10</field>
+        <field name="is_dark">True</field>
         <field name="is_builtin">True</field>
         <field name="preview_color_1">#111827</field>
         <field name="preview_color_2">#7c3aed</field>
@@ -75,4 +76,3 @@
         <field name="preview_color_3">#ffd400</field>
     </record>
 </odoo>
-

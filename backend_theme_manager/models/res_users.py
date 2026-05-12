@@ -77,6 +77,11 @@ class ResUsers(models.Model):
             ],
         }
 
+    def _get_backend_theme_color_scheme(self, theme):
+        if not theme or theme.key == 'odoo_default':
+            return False
+        return 'dark' if theme.is_dark else 'light'
+
     def _get_backend_theme_client_payload(self):
         self.ensure_one()
         company = self.company_id
@@ -91,6 +96,7 @@ class ResUsers(models.Model):
             'userThemeKey': self.backend_theme_id.key if self.backend_theme_id else False,
             'companyThemeKey': company.backend_theme_id.key if company.backend_theme_id else False,
             'defaultThemeKey': default_theme.key if default_theme else 'odoo_default',
+            'colorScheme': self._get_backend_theme_color_scheme(effective_theme),
             'settings': {
                 'glassEffects': bool(company.backend_theme_glass_effects),
                 'decorativeBackgrounds': bool(company.backend_theme_decorative_backgrounds),

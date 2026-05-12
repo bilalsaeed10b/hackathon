@@ -4,7 +4,7 @@
         <field name="name">Theme Control</field>
         <field name="res_model">res.config.settings</field>
         <field name="view_mode">form</field>
-        <field name="view_id" ref="view_backend_theme_control_panel"/>
+        <field name="view_id" eval="False"/>
         <field name="target">current</field>
         <field name="context">{'module': 'backend_theme_manager'}</field>
     </record>

@@ -60,6 +60,9 @@ export class AiTestAssistantWidget extends Component {
             if (result.ok) {
                 this._addMessage("assistant", result.summary || "Done.");
                 this.notification.add(result.summary || "Scenario completed.", { type: "success" });
+                if (result.client_action) {
+                    await this.action.doAction(result.client_action);
+                }
             } else {
                 this._addMessage("assistant", result.error || "The scenario failed.");
                 this.notification.add(result.error || "The scenario failed.", { type: "danger" });

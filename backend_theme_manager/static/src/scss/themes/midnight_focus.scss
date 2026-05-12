@@ -1,6 +1,13 @@
+html.bt-theme-midnight_focus,
 body.bt-theme-midnight_focus,
 .o_web_client.bt-theme-midnight_focus {
-    --bt-page-bg: linear-gradient(135deg, #08111f 0%, #111827 55%, #0f172a 100%);
+    --bt-color-scheme: dark;
+    --bt-app-bg: #0f172a;
+    --bt-page-bg: var(--bt-app-bg);
+    --bt-app-bg-rgb: 15, 23, 42;
+    --bt-text-rgb: 229, 237, 248;
+    --bt-accent-rgb: 56, 189, 248;
+    --bt-border-rgb: 51, 65, 85;
     --bt-shell-bg: #0b1220;
     --bt-surface-bg: #111827;
     --bt-muted-surface-bg: #172033;
@@ -35,4 +42,3 @@ body.bt-theme-midnight_focus,
     --bt-radius-md: 8px;
     --bt-backdrop-filter: none;
 }
-

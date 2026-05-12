@@ -1,11 +1,30 @@
 import json
 import logging
+import os
 import re
+
+import requests
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 _logger = logging.getLogger(__name__)
+
+DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
+DEFAULT_OPENAI_MODEL = 'gpt-4o-mini'
+
+OPEN_MODEL_ACTIONS = {
+    'sale.order': {'name': 'Sales Orders', 'view_mode': 'list,form'},
+    'purchase.order': {'name': 'Purchase Orders', 'view_mode': 'list,form'},
+    'mrp.production': {'name': 'Manufacturing Orders', 'view_mode': 'list,form'},
+    'stock.picking': {'name': 'Transfers', 'view_mode': 'list,form'},
+    'product.product': {'name': 'Products', 'view_mode': 'list,form'},
+    'product.template': {'name': 'Products', 'view_mode': 'list,form'},
+    'res.partner': {'name': 'Contacts', 'view_mode': 'list,form'},
+    'account.move': {'name': 'Invoices / Bills', 'view_mode': 'list,form'},
+    'account.payment': {'name': 'Payments', 'view_mode': 'list,form'},
+    'crm.lead': {'name': 'CRM Pipeline', 'view_mode': 'kanban,list,form'},
+}
 
 
 class AiTestAssistantRun(models.Model):
@@ -39,7 +58,9 @@ class AiTestAssistantRun(models.Model):
     ], default='unknown', readonly=True, copy=False)
     planner = fields.Selection([
         ('local', 'Local Safe Planner'),
+        ('openai', 'OpenAI Planner'),
     ], default='local', readonly=True, required=True)
+    ai_plan = fields.Text(readonly=True, copy=False)
     result_summary = fields.Text(readonly=True, copy=False)
     step_log = fields.Text(readonly=True, copy=False)
     error = fields.Text(readonly=True, copy=False)
@@ -85,26 +106,31 @@ class AiTestAssistantRun(models.Model):
         self.write({
             'state': 'running',
             'scenario_type': 'unknown',
+            'ai_plan': False,
             'result_summary': False,
             'step_log': False,
             'error': False,
         })
         try:
-            plan = self._build_plan(self.prompt)
-            self.scenario_type = plan['scenario_type']
+            plan = self._build_assistant_plan(self.prompt)
+            self.write({
+                'scenario_type': plan.get('scenario_type') or 'unknown',
+                'planner': plan.get('planner') or 'local',
+                'ai_plan': json.dumps(plan, indent=2),
+            })
 
-            if plan['scenario_type'] == 'manufacturing':
-                result = self._run_manufacturing_plan(plan, steps)
-            else:
-                raise UserError(_('This assistant can only run manufacturing scenarios in this version.'))
-
-            summary = self._build_summary(result, steps)
+            result = self._execute_assistant_plan(plan, steps)
+            summary = result.get('summary') or ''
             self.write({
                 'state': 'done',
                 'result_summary': summary,
                 'step_log': json.dumps(steps, indent=2),
             })
-            return self._response_payload(ok=True, summary=summary)
+            return self._response_payload(
+                ok=True,
+                summary=summary,
+                client_action=result.get('client_action'),
+            )
         except Exception as error:
             _logger.exception('AI Test Assistant scenario failed')
             message = str(error)
@@ -119,6 +145,217 @@ class AiTestAssistantRun(models.Model):
                 'step_log': json.dumps(steps, indent=2),
             })
             return self._response_payload(ok=False, error=message)
+
+    def _build_assistant_plan(self, prompt):
+        if self._is_ai_enabled():
+            return self._build_openai_plan(prompt)
+        local_plan = self._build_plan(prompt)
+        local_plan['intent'] = 'run_manufacturing_test'
+        local_plan['planner'] = 'local'
+        return local_plan
+
+    def _execute_assistant_plan(self, plan, steps):
+        intent = plan.get('intent')
+
+        if intent == 'run_manufacturing_test':
+            plan['scenario_type'] = 'manufacturing'
+            result = self._run_manufacturing_plan(plan, steps)
+            return {'summary': self._build_summary(result, steps)}
+
+        if intent == 'open_model':
+            action = self._build_open_model_action(plan.get('model'))
+            message = plan.get('response') or _('Opening %s.') % action['name']
+            steps.append({
+                'status': 'passed',
+                'message': message,
+                'intent': intent,
+                'model': action['res_model'],
+            })
+            return {
+                'summary': message,
+                'client_action': action,
+            }
+
+        if intent == 'chat':
+            message = plan.get('response') or _('I am ready.')
+            steps.append({
+                'status': 'passed',
+                'message': message,
+                'intent': intent,
+            })
+            return {'summary': message}
+
+        message = plan.get('response') or _(
+            'I can help, but that request is not connected to a safe assistant action yet.'
+        )
+        raise UserError(message)
+
+    def _is_ai_enabled(self):
+        value = self.env['ir.config_parameter'].sudo().get_param(
+            'ai_test_assistant.ai_enabled',
+            default='True',
+        )
+        return str(value).lower() not in ('false', '0', 'no', 'off')
+
+    def _get_openai_config(self):
+        icp = self.env['ir.config_parameter'].sudo()
+        api_key = (
+            icp.get_param('ai_test_assistant.openai_api_key', default='')
+            or os.environ.get('OPENAI_API_KEY')
+            or ''
+        ).strip()
+        model = (icp.get_param('ai_test_assistant.openai_model', default=DEFAULT_OPENAI_MODEL) or DEFAULT_OPENAI_MODEL).strip()
+        base_url = (icp.get_param('ai_test_assistant.openai_base_url', default=DEFAULT_OPENAI_BASE_URL) or DEFAULT_OPENAI_BASE_URL).strip().rstrip('/')
+        if not api_key:
+            raise UserError(_(
+                'OpenAI is not configured yet. Add an API key in Settings > AI Test Assistant, then try again.'
+            ))
+        return {
+            'api_key': api_key,
+            'model': model,
+            'base_url': base_url,
+        }
+
+    def _build_openai_plan(self, prompt):
+        config = self._get_openai_config()
+        schema = self._openai_plan_schema()
+        allowed_models = ', '.join('%s (%s)' % (model, info['name']) for model, info in OPEN_MODEL_ACTIONS.items())
+        system_prompt = _(
+            'You are an AI assistant embedded in Odoo for developers and QA.\n'
+            'Understand the user request and return one JSON plan.\n'
+            'Never claim that you executed something. Odoo executes only the returned safe plan.\n'
+            'Available intents:\n'
+            '- chat: answer the user briefly.\n'
+            '- open_model: open one allowed Odoo model list/form. Allowed models: %(models)s.\n'
+            '- run_manufacturing_test: create a safe test manufacturing order, confirm it, and verify stock moves and work orders.\n'
+            '- unsupported: explain why no safe action exists yet.\n'
+            'For "open sale order", choose open_model with model sale.order.\n'
+            'For manufacturing/MO/production-order test creation, choose run_manufacturing_test.\n'
+            'If the user asks to delete, post payments, send emails, run Python, run SQL, or perform irreversible actions, choose unsupported.\n'
+            'Return JSON only.'
+        ) % {'models': allowed_models}
+
+        payload = {
+            'model': config['model'],
+            'input': [
+                {'role': 'system', 'content': system_prompt},
+                {'role': 'user', 'content': prompt},
+            ],
+            'text': {
+                'format': {
+                    'type': 'json_schema',
+                    'name': 'odoo_assistant_plan',
+                    'description': 'Safe Odoo assistant plan',
+                    'schema': schema,
+                    'strict': False,
+                },
+            },
+        }
+        headers = {
+            'Authorization': 'Bearer %s' % config['api_key'],
+            'Content-Type': 'application/json',
+        }
+
+        try:
+            response = requests.post(
+                '%s/responses' % config['base_url'],
+                headers=headers,
+                json=payload,
+                timeout=45,
+            )
+        except requests.exceptions.RequestException as error:
+            raise UserError(_('Could not connect to OpenAI: %s') % error) from error
+
+        if response.status_code >= 400:
+            raise UserError(_('OpenAI request failed (HTTP %s): %s') % (response.status_code, response.text[:500]))
+
+        try:
+            body = response.json()
+        except ValueError as error:
+            raise UserError(_('OpenAI returned a non-JSON response.')) from error
+
+        output_text = self._extract_openai_output_text(body)
+        if not output_text:
+            raise UserError(_('OpenAI did not return a usable plan.'))
+
+        try:
+            plan = json.loads(output_text)
+        except ValueError as error:
+            raise UserError(_('OpenAI returned a plan that was not valid JSON: %s') % output_text[:500]) from error
+
+        return self._normalize_ai_plan(plan, prompt)
+
+    def _openai_plan_schema(self):
+        return {
+            'type': 'object',
+            'additionalProperties': False,
+            'properties': {
+                'intent': {
+                    'type': 'string',
+                    'enum': ['chat', 'open_model', 'run_manufacturing_test', 'unsupported'],
+                },
+                'response': {'type': 'string'},
+                'model': {'type': 'string'},
+                'product_name': {'type': 'string'},
+                'quantity': {'type': 'number'},
+                'complete_order': {'type': 'boolean'},
+            },
+            'required': ['intent', 'response'],
+        }
+
+    def _extract_openai_output_text(self, body):
+        if body.get('output_text'):
+            return body['output_text']
+        texts = []
+        for item in body.get('output', []):
+            for content in item.get('content', []):
+                if content.get('type') in ('output_text', 'text'):
+                    texts.append(content.get('text') or '')
+        return ''.join(texts).strip()
+
+    def _normalize_ai_plan(self, plan, prompt):
+        intent = plan.get('intent') or 'unsupported'
+        normalized = {
+            'intent': intent,
+            'planner': 'openai',
+            'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'unknown',
+            'response': plan.get('response') or '',
+            'model': plan.get('model') or '',
+            'product_name': plan.get('product_name') or self._extract_product_name(prompt),
+            'quantity': self._safe_float(plan.get('quantity'), self._extract_quantity(prompt)),
+            'complete_order': bool(plan.get('complete_order')),
+            'with_workorder': True,
+        }
+        if normalized['intent'] == 'open_model' and normalized['model'] not in OPEN_MODEL_ACTIONS:
+            return {
+                'intent': 'unsupported',
+                'planner': 'openai',
+                'scenario_type': 'unknown',
+                'response': _('I can only open approved Odoo areas right now. The requested model is not allowlisted.'),
+            }
+        return normalized
+
+    def _safe_float(self, value, default):
+        try:
+            if value in (None, ''):
+                return default
+            return max(float(value), 0.01)
+        except (TypeError, ValueError):
+            return default
+
+    def _build_open_model_action(self, model_name):
+        if model_name not in OPEN_MODEL_ACTIONS:
+            raise UserError(_('That Odoo area is not allowlisted for the assistant yet.'))
+        if model_name not in self.env.registry.models:
+            raise UserError(_('The model %s is not installed in this database.') % model_name)
+        action_info = OPEN_MODEL_ACTIONS[model_name]
+        return {
+            'type': 'ir.actions.act_window',
+            'name': action_info['name'],
+            'res_model': model_name,
+            'view_mode': action_info['view_mode'],
+            'target': 'current',
+        }
 
     def _build_plan(self, prompt):
         text = (prompt or '').lower()
@@ -395,7 +632,7 @@ class AiTestAssistantRun(models.Model):
             'workorders': result['workorder_count'],
         }
 
-    def _response_payload(self, ok, summary=False, error=False):
+    def _response_payload(self, ok, summary=False, error=False, client_action=False):
         self.ensure_one()
         return {
             'ok': ok,
@@ -404,6 +641,7 @@ class AiTestAssistantRun(models.Model):
             'state': self.state,
             'summary': summary or self.result_summary or '',
             'error': error or self.error or '',
+            'client_action': client_action or False,
             'records': [{
                 'model': ref.res_model,
                 'res_id': ref.res_id,

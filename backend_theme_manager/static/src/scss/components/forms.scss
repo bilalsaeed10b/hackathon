@@ -4,6 +4,35 @@ body.bt-theme-active .o_web_client {
         background: transparent;
     }
 
+    .o_settings_container,
+    .o_setting_container,
+    .app_settings_block,
+    .o_setting_box,
+    .o_setting_right_pane,
+    .o_setting_left_pane {
+        background: var(--bt-surface-bg);
+        border-color: var(--bt-border-color);
+        color: var(--bt-text-color);
+    }
+
+    .o_settings_container,
+    .app_settings_block {
+        .text-muted,
+        .o_setting_label,
+        .o_setting_right_pane,
+        .o_setting_left_pane,
+        label,
+        span:not(.badge):not(.o_tag):not(.btn):not(.fa):not(.oi) {
+            color: var(--bt-text-color);
+        }
+
+        small,
+        .text-muted,
+        .o_form_label_help {
+            color: var(--bt-muted-text-color) !important;
+        }
+    }
+
     .o_form_view .o_form_sheet_bg {
         background: transparent;
     }

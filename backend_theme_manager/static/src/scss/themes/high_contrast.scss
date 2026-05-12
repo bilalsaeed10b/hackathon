@@ -1,6 +1,13 @@
+html.bt-theme-high_contrast,
 body.bt-theme-high_contrast,
 .o_web_client.bt-theme-high_contrast {
+    --bt-color-scheme: dark;
+    --bt-app-bg: #000000;
     --bt-page-bg: #000000;
+    --bt-app-bg-rgb: 0, 0, 0;
+    --bt-text-rgb: 255, 255, 255;
+    --bt-accent-rgb: 255, 212, 0;
+    --bt-border-rgb: 255, 255, 255;
     --bt-shell-bg: #000000;
     --bt-surface-bg: #000000;
     --bt-muted-surface-bg: #101010;
@@ -35,4 +42,3 @@ body.bt-theme-high_contrast,
     --bt-radius-md: 4px;
     --bt-backdrop-filter: none;
 }
-

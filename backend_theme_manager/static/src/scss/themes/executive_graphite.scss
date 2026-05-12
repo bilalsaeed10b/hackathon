@@ -1,6 +1,13 @@
+html.bt-theme-executive_graphite,
 body.bt-theme-executive_graphite,
 .o_web_client.bt-theme-executive_graphite {
-    --bt-page-bg: linear-gradient(135deg, #14161b 0%, #1e2027 50%, #252831 100%);
+    --bt-color-scheme: dark;
+    --bt-app-bg: #1e2027;
+    --bt-page-bg: var(--bt-app-bg);
+    --bt-app-bg-rgb: 30, 32, 39;
+    --bt-text-rgb: 242, 243, 245;
+    --bt-accent-rgb: 214, 182, 110;
+    --bt-border-rgb: 72, 77, 88;
     --bt-shell-bg: #16181d;
     --bt-surface-bg: #22252c;
     --bt-muted-surface-bg: #292d35;
@@ -35,4 +42,3 @@ body.bt-theme-executive_graphite,
     --bt-radius-md: 7px;
     --bt-backdrop-filter: none;
 }
-

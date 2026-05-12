@@ -60,12 +60,22 @@ class TestBackendThemeManager(TransactionCase):
         payload = self.env['res.users'].set_backend_theme(self.glass_theme.key)
 
         self.assertEqual(payload['currentThemeKey'], self.glass_theme.key)
+        self.assertEqual(payload['colorScheme'], 'dark')
         self.assertEqual(self.user.backend_theme_mode, 'custom')
         self.assertEqual(self.user.backend_theme_id, self.glass_theme)
+
+    def test_default_theme_does_not_override_odoo_color_scheme(self):
+        self.company.backend_theme_allow_user_switching = True
+        self.company.backend_theme_id = self.default_theme
+        self.user.backend_theme_mode = 'company_default'
+        self.user.backend_theme_id = False
+
+        payload = self.user._get_backend_theme_client_payload()
+
+        self.assertFalse(payload['colorScheme'])
 
     def test_user_switching_disabled_blocks_save(self):
         self.company.backend_theme_allow_user_switching = False
 
         with self.assertRaises(UserError):
             self.env['res.users'].set_backend_theme(self.glass_theme.key)
-

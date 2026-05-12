@@ -11,6 +11,7 @@ scenario runner for creating and verifying test records.
     'depends': ['web', 'mrp', 'stock'],
     'data': [
         'security/ir.model.access.csv',
+        'views/res_config_settings_views.xml',
         'views/ai_test_assistant_run_views.xml',
         'views/ai_test_assistant_menu.xml',
     ],

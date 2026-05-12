@@ -1,4 +1,5 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html.bt-theme-glass_wallet,
     body.bt-theme-glass_wallet,
     .o_web_client.bt-theme-glass_wallet {
         --bt-surface-bg: #26334f;
@@ -8,6 +9,7 @@
         --bt-x2many-bg: #182339;
     }
 
+    html.bt-theme-soft_aurora,
     body.bt-theme-soft_aurora,
     .o_web_client.bt-theme-soft_aurora {
         --bt-surface-bg: #ffffff;
@@ -23,8 +25,36 @@ body.bt-theme-reduced-transparency,
     --bt-backdrop-filter: none;
 }
 
-body.bt-theme-active {
-    background: var(--bt-page-bg);
+html.bt-theme-active,
+body.bt-theme-active,
+.o_web_client.bt-theme-active {
+    color-scheme: var(--bt-color-scheme, light);
+    --bs-body-bg: var(--bt-app-bg);
+    --bs-body-bg-rgb: var(--bt-app-bg-rgb);
+    --bs-body-color: var(--bt-text-color);
+    --bs-body-color-rgb: var(--bt-text-rgb);
+    --bs-emphasis-color: var(--bt-text-color);
+    --bs-emphasis-color-rgb: var(--bt-text-rgb);
+    --bs-secondary-color: var(--bt-secondary-text-color);
+    --bs-tertiary-color: var(--bt-muted-text-color);
+    --bs-secondary-bg: var(--bt-muted-surface-bg);
+    --bs-tertiary-bg: var(--bt-elevated-surface-bg);
+    --bs-border-color: var(--bt-border-color);
+    --bs-border-color-translucent: rgba(var(--bt-border-rgb), 0.35);
+    --bs-link-color: var(--bt-accent-color);
+    --bs-link-hover-color: var(--bt-accent-hover-color);
+    --bs-primary: var(--bt-accent-color);
+    --bs-primary-rgb: var(--bt-accent-rgb);
+    --bs-success: var(--bt-success-color);
+    --bs-warning: var(--bt-warning-color);
+    --bs-danger: var(--bt-danger-color);
+    --bs-info: var(--bt-info-color);
+    --o-input-border-color: var(--bt-input-border);
+    --o-input-background-color: var(--bt-input-bg);
+    --o-caret-color: var(--bt-text-color);
+    --o-navbar-badge-color: var(--bt-shell-bg);
+    --o-navbar-badge-text-shadow: none;
+    background: var(--bt-app-bg);
     color: var(--bt-text-color);
 }
 
@@ -32,4 +62,3 @@ body.bt-theme-active ::selection {
     background: var(--bt-accent-color);
     color: var(--bt-shell-bg);
 }
-

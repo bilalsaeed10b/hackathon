@@ -1,4 +1,5 @@
 import { browser } from "@web/core/browser/browser";
+import { cookie } from "@web/core/browser/cookie";
 import { registry } from "@web/core/registry";
 import { session } from "@web/session";
 import { reactive } from "@odoo/owl";
@@ -13,6 +14,8 @@ const THEME_FLAG_CLASSES = [
     "bt-theme-decorative-bg",
     "bt-theme-compact-x2many",
     "bt-theme-reduced-transparency",
+    "bt-theme-is-light",
+    "bt-theme-is-dark",
 ];
 
 const BACKGROUND_STYLE_KEYS = ["solid", "soft_gradient", "mesh_glow", "subtle_grid"];
@@ -41,6 +44,7 @@ function copyPayloadIntoState(state, payload = {}) {
     state.userThemeKey = payload.userThemeKey || false;
     state.companyThemeKey = payload.companyThemeKey || false;
     state.defaultThemeKey = payload.defaultThemeKey || DEFAULT_THEME_KEY;
+    state.colorScheme = ["light", "dark"].includes(payload.colorScheme) ? payload.colorScheme : false;
     state.settings.glassEffects = settings.glassEffects !== false;
     state.settings.decorativeBackgrounds = settings.decorativeBackgrounds !== false;
     state.settings.backgroundStyle = settings.backgroundStyle || "theme_default";
@@ -59,9 +63,10 @@ export const backendThemeService = {
             userThemeKey: false,
             companyThemeKey: false,
             defaultThemeKey: DEFAULT_THEME_KEY,
+            colorScheme: false,
             settings: {
                 glassEffects: true,
-                decorativeBackgrounds: true,
+                decorativeBackgrounds: false,
                 backgroundStyle: "theme_default",
                 compactX2many: true,
                 reducedTransparency: false,
@@ -71,11 +76,30 @@ export const backendThemeService = {
 
         copyPayloadIntoState(state, session.backend_theme_manager || {});
 
+        function applyColorScheme() {
+            const scheme = state.colorScheme || cookie.get("color_scheme");
+            const isDark = scheme === "dark";
+            document.documentElement.dataset.bsTheme = scheme || "light";
+            document.documentElement.style.colorScheme = scheme || "light";
+            if (state.colorScheme) {
+                cookie.set("color_scheme", state.colorScheme);
+            }
+            for (const root of getThemeRoots()) {
+                root.classList.toggle("bt-theme-is-dark", isDark);
+                root.classList.toggle("bt-theme-is-light", !isDark);
+            }
+        }
+
         function applyTheme() {
             const key = state.currentThemeKey || DEFAULT_THEME_KEY;
             for (const root of getThemeRoots()) {
                 removeThemeClasses(root);
                 root.dataset.backendTheme = key;
+                if (state.colorScheme) {
+                    root.dataset.backendThemeColorScheme = state.colorScheme;
+                } else {
+                    delete root.dataset.backendThemeColorScheme;
+                }
                 if (key === DEFAULT_THEME_KEY) {
                     continue;
                 }
@@ -96,6 +120,7 @@ export const backendThemeService = {
                     root.classList.add("bt-theme-reduced-transparency");
                 }
             }
+            applyColorScheme();
         }
 
         function observeWebClientRoot() {
@@ -125,6 +150,7 @@ export const backendThemeService = {
         }
 
         async function saveTheme(themeKey, useCompanyDefault = false) {
+            const previousColorScheme = state.colorScheme || false;
             const previousPayload = {
                 allowUserSwitching: state.allowUserSwitching,
                 mode: state.mode,
@@ -132,6 +158,7 @@ export const backendThemeService = {
                 userThemeKey: state.userThemeKey,
                 companyThemeKey: state.companyThemeKey,
                 defaultThemeKey: state.defaultThemeKey,
+                colorScheme: state.colorScheme,
                 settings: { ...state.settings },
                 themes: state.themes,
             };
@@ -154,6 +181,9 @@ export const backendThemeService = {
                 );
                 copyPayloadIntoState(state, payload);
                 applyTheme();
+                if ((state.colorScheme || false) !== previousColorScheme) {
+                    browser.location.reload();
+                }
                 return payload;
             } catch (error) {
                 copyPayloadIntoState(state, previousPayload);

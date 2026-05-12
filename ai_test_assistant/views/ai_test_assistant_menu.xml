@@ -1,4 +1,12 @@
 <odoo>
+    <record id="action_ai_test_assistant_settings" model="ir.actions.act_window">
+        <field name="name">AI Test Assistant Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+        <field name="context">{'module': 'ai_test_assistant'}</field>
+    </record>
+
     <menuitem id="menu_ai_test_assistant_root"
               name="AI Test Assistant"
               sequence="35"/>
@@ -8,4 +16,11 @@
               parent="menu_ai_test_assistant_root"
               action="action_ai_test_assistant_runs"
               sequence="1"/>
+
+    <menuitem id="menu_ai_test_assistant_settings"
+              name="Settings"
+              parent="menu_ai_test_assistant_root"
+              action="action_ai_test_assistant_settings"
+              sequence="20"
+              groups="base.group_system"/>
 </odoo>

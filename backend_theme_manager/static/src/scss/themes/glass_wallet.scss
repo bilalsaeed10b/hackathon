@@ -1,8 +1,13 @@
+html.bt-theme-glass_wallet,
 body.bt-theme-glass_wallet,
 .o_web_client.bt-theme-glass_wallet {
-    --bt-page-bg: radial-gradient(circle at 8% 0%, rgba(124, 58, 237, 0.48), transparent 32%),
-        radial-gradient(circle at 88% 12%, rgba(6, 182, 212, 0.38), transparent 30%),
-        linear-gradient(135deg, #111827 0%, #172033 45%, #221c3a 100%);
+    --bt-color-scheme: dark;
+    --bt-app-bg: #111827;
+    --bt-page-bg: var(--bt-app-bg);
+    --bt-app-bg-rgb: 17, 24, 39;
+    --bt-text-rgb: 248, 250, 252;
+    --bt-accent-rgb: 103, 232, 249;
+    --bt-border-rgb: 255, 255, 255;
     --bt-shell-bg: rgba(16, 24, 39, 0.72);
     --bt-surface-bg: rgba(255, 255, 255, 0.16);
     --bt-muted-surface-bg: rgba(255, 255, 255, 0.1);
@@ -37,4 +42,3 @@ body.bt-theme-glass_wallet,
     --bt-radius-md: 8px;
     --bt-backdrop-filter: blur(18px) saturate(1.32);
 }
-

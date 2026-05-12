@@ -3,6 +3,7 @@
     <record id="view_backend_theme_control_panel" model="ir.ui.view">
         <field name="name">backend.theme.control.panel</field>
         <field name="model">res.config.settings</field>
+        <field name="active" eval="False"/>
         <field name="arch" type="xml">
             <form string="Theme Control">
                 <header>

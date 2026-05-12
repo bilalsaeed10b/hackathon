@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_ai_test_assistant" model="ir.ui.view">
+        <field name="name">res.config.settings.view.ai.test.assistant</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base_setup.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app string="AI Test Assistant" name="ai_test_assistant">
+                    <block title="AI Planner" name="ai_test_assistant_planner_block">
+                        <setting string="Use AI Planner" help="Let OpenAI interpret requests and choose from safe Odoo actions.">
+                            <field name="ai_test_assistant_ai_enabled"/>
+                        </setting>
+                        <setting string="OpenAI API Key" help="Stored in Odoo system parameters and used only server-side.">
+                            <field name="ai_test_assistant_openai_api_key" password="True"/>
+                        </setting>
+                        <setting string="OpenAI Model" help="Model used to plan assistant responses and actions.">
+                            <field name="ai_test_assistant_openai_model"/>
+                        </setting>
+                        <setting string="OpenAI Base URL" help="Change only if using a compatible gateway.">
+                            <field name="ai_test_assistant_openai_base_url"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+</odoo>
