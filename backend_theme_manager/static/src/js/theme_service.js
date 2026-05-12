@@ -15,6 +15,8 @@ const THEME_FLAG_CLASSES = [
     "bt-theme-reduced-transparency",
 ];
 
+const BACKGROUND_STYLE_KEYS = ["solid", "soft_gradient", "mesh_glow", "subtle_grid"];
+
 function getThemeRoots() {
     return [
         document.documentElement,
@@ -41,6 +43,7 @@ function copyPayloadIntoState(state, payload = {}) {
     state.defaultThemeKey = payload.defaultThemeKey || DEFAULT_THEME_KEY;
     state.settings.glassEffects = settings.glassEffects !== false;
     state.settings.decorativeBackgrounds = settings.decorativeBackgrounds !== false;
+    state.settings.backgroundStyle = settings.backgroundStyle || "theme_default";
     state.settings.compactX2many = settings.compactX2many !== false;
     state.settings.reducedTransparency = !!settings.reducedTransparency;
     state.themes = payload.themes || [];
@@ -59,6 +62,7 @@ export const backendThemeService = {
             settings: {
                 glassEffects: true,
                 decorativeBackgrounds: true,
+                backgroundStyle: "theme_default",
                 compactX2many: true,
                 reducedTransparency: false,
             },
@@ -81,6 +85,9 @@ export const backendThemeService = {
                 }
                 if (state.settings.decorativeBackgrounds) {
                     root.classList.add("bt-theme-decorative-bg");
+                    if (BACKGROUND_STYLE_KEYS.includes(state.settings.backgroundStyle)) {
+                        root.classList.add(`bt-theme-bg-${state.settings.backgroundStyle}`);
+                    }
                 }
                 if (state.settings.compactX2many) {
                     root.classList.add("bt-theme-compact-x2many");
@@ -176,4 +183,3 @@ export const backendThemeService = {
 };
 
 serviceRegistry.add("backend_theme", backendThemeService);
-

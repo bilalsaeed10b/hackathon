@@ -22,6 +22,18 @@ class ResCompany(models.Model):
         string='Enable Decorative Backgrounds',
         default=True,
     )
+    backend_theme_background_style = fields.Selection(
+        [
+            ('theme_default', 'Theme Default'),
+            ('solid', 'Solid'),
+            ('soft_gradient', 'Soft Gradient'),
+            ('mesh_glow', 'Mesh Glow'),
+            ('subtle_grid', 'Subtle Grid'),
+        ],
+        string='Background Style',
+        default='theme_default',
+        required=True,
+    )
     backend_theme_compact_x2many = fields.Boolean(
         string='Compact One2many Styling',
         default=True,
@@ -30,4 +42,3 @@ class ResCompany(models.Model):
         string='Reduced Transparency',
         default=False,
     )
-

@@ -94,6 +94,7 @@ class ResUsers(models.Model):
             'settings': {
                 'glassEffects': bool(company.backend_theme_glass_effects),
                 'decorativeBackgrounds': bool(company.backend_theme_decorative_backgrounds),
+                'backgroundStyle': company.backend_theme_background_style or 'theme_default',
                 'compactX2many': bool(company.backend_theme_compact_x2many),
                 'reducedTransparency': bool(company.backend_theme_reduced_transparency),
             },
@@ -130,4 +131,3 @@ class ResUsers(models.Model):
             'backend_theme_id': theme.id,
         })
         return user._get_backend_theme_client_payload()
-

@@ -1,11 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <record id="action_backend_theme_control_panel" model="ir.actions.act_window">
+        <field name="name">Theme Control</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_backend_theme_control_panel"/>
+        <field name="target">current</field>
+        <field name="context">{'module': 'backend_theme_manager'}</field>
+    </record>
+
+    <menuitem
+        id="menu_backend_theme_control_root"
+        name="Theme Control"
+        sequence="35"
+        groups="backend_theme_manager.group_backend_theme_manager"/>
+
+    <menuitem
+        id="menu_backend_theme_control_panel"
+        name="Control Panel"
+        parent="menu_backend_theme_control_root"
+        action="action_backend_theme_control_panel"
+        sequence="1"
+        groups="backend_theme_manager.group_backend_theme_manager"/>
+
     <menuitem
         id="menu_backend_theme_manager"
-        name="Backend Themes"
-        parent="base.menu_config"
+        name="Themes"
+        parent="menu_backend_theme_control_root"
         action="action_backend_theme"
-        sequence="95"
+        sequence="10"
         groups="backend_theme_manager.group_backend_theme_manager"/>
 </odoo>
-

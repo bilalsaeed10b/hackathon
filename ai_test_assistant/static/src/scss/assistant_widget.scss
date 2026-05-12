@@ -36,9 +36,9 @@
     display: flex;
     flex-direction: column;
     margin-bottom: 12px;
-    max-height: min(620px, calc(100vh - 112px));
+    max-height: 620px;
     overflow: hidden;
-    width: min(420px, calc(100vw - 32px));
+    width: 420px;
 }
 
 .o_ai_test_assistant__header {

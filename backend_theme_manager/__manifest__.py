@@ -15,6 +15,7 @@ fields.
         'security/ir.model.access.csv',
         'security/backend_theme_rules.xml',
         'data/backend_theme_data.xml',
+        'views/backend_theme_control_views.xml',
         'views/backend_theme_views.xml',
         'views/res_config_settings_views.xml',
         'views/res_users_views.xml',
@@ -43,7 +44,6 @@ fields.
         ],
     },
     'installable': True,
-    'application': False,
+    'application': True,
     'license': 'LGPL-3',
 }
-

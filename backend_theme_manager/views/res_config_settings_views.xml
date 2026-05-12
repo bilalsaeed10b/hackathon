@@ -22,6 +22,9 @@
                         <setting string="Decorative Backgrounds" help="Enable theme background decoration behind readable surfaces.">
                             <field name="backend_theme_decorative_backgrounds"/>
                         </setting>
+                        <setting string="Background Style" help="Choose the decorative background treatment used by themed backend pages.">
+                            <field name="backend_theme_background_style" widget="radio"/>
+                        </setting>
                         <setting string="Compact One2many Styling" help="Apply tighter themed styling to embedded one2many and many2many lists.">
                             <field name="backend_theme_compact_x2many"/>
                         </setting>
@@ -34,4 +37,3 @@
         </field>
     </record>
 </odoo>
-

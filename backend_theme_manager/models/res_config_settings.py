@@ -24,6 +24,11 @@ class ResConfigSettings(models.TransientModel):
         readonly=False,
         string='Enable Decorative Backgrounds',
     )
+    backend_theme_background_style = fields.Selection(
+        related='company_id.backend_theme_background_style',
+        readonly=False,
+        string='Background Style',
+    )
     backend_theme_compact_x2many = fields.Boolean(
         related='company_id.backend_theme_compact_x2many',
         readonly=False,
@@ -34,4 +39,3 @@ class ResConfigSettings(models.TransientModel):
         readonly=False,
         string='Reduced Transparency',
     )
-
