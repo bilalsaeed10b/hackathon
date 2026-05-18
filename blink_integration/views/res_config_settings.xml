@@ -26,8 +26,14 @@
                     </block>
 
                     <block title="Products &amp; Charges" name="blink_products_charges_block">
-                        <setting string="Product Matching" help="Controls how each Blink order item is matched to an Odoo product. SKU uses Internal Reference, Barcode uses the product barcode, and Blink Product ID uses the custom Blink Product ID field on products.">
+                        <setting string="Product Matching" help="Blink exposes SKU and POS Mapping ID. Barcode mode uses the Blink SKU value and searches Odoo Barcode, because Blink does not send a separate barcode field.">
                             <field name="blink_product_mapping" widget="radio"/>
+                        </setting>
+                        <setting string="POS Mapping ID Target" help="Choose which Odoo product field should contain the Blink POS Mapping ID. The default is the custom Blink Product ID field.">
+                            <field name="blink_pos_mapping_target_field" widget="radio"/>
+                        </setting>
+                        <setting string="Duplicate Product Matches" help="Controls what Odoo does when the selected identifier matches more than one product. Error is safest for clean master data; newest keeps the previous behavior.">
+                            <field name="blink_product_duplicate_policy" widget="radio"/>
                         </setting>
                         <setting string="Delivery Charges Product" help="Odoo product used for delivery fee lines from Blink. Use a service product so stock is not affected.">
                             <field name="blink_delivery_product_id"/>
@@ -58,6 +64,44 @@
                         </setting>
                         <setting string="Register Payment" help="Choose when Odoo should register payment on the Blink invoice. This must be after invoice creation, unless you choose When invoice is created. Cash/Bank/Card journals are selected from the Blink flags on accounting journals.">
                             <field name="blink_payment_timing" widget="radio"/>
+                        </setting>
+                    </block>
+
+                    <block title="Re-fetch &amp; Catch-up" name="blink_refetch_catchup_block">
+                        <div class="alert alert-info" role="alert">
+                            Re-fetch checks Blink first, then decides if Odoo needs any action. Existing sale order lines are not rewritten.
+                        </div>
+                        <setting string="Existing Order Re-fetch" help="Choose what happens when the Blink sale order already exists. The safest option is to refresh logs/status only.">
+                            <field name="blink_refetch_existing_order_action" widget="radio"/>
+                        </setting>
+                        <setting string="Create Missing Orders" help="If enabled, re-fetch creates missing sale orders only when the current Blink status passes the Create Sale Order rule. If disabled, it only records logs.">
+                            <field name="blink_refetch_create_missing_orders"/>
+                        </setting>
+                        <setting string="Skip Completed Logs" help="Skips already successful, delivered, dispatched, and cancelled logs during catch-up runs. Explicit order IDs can still be requested manually.">
+                            <field name="blink_refetch_skip_terminal_logs"/>
+                        </setting>
+                        <setting string="Order List Limits" help="Controls how much data Odoo reads from Blink when using Today, Date Range, or Scheduled Catch-up modes.">
+                            <div class="content-group">
+                                <div class="row mt16">
+                                    <label for="blink_refetch_page_limit" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_refetch_page_limit"/>
+                                </div>
+                                <div class="row mt8">
+                                    <label for="blink_refetch_max_orders" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_refetch_max_orders"/>
+                                </div>
+                            </div>
+                        </setting>
+                        <setting string="Scheduled Catch-up" help="When enabled, Odoo periodically scans recent Blink orders and safely fills gaps such as missed webhooks, missing logs, or failed orders.">
+                            <field name="blink_auto_catchup_enabled"/>
+                        </setting>
+                        <setting string="Catch-up Lookback" help="How far back the scheduled catch-up job should scan Blink orders.">
+                            <div class="content-group">
+                                <div class="row mt16">
+                                    <label for="blink_auto_catchup_lookback_hours" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_auto_catchup_lookback_hours"/>
+                                </div>
+                            </div>
                         </setting>
                     </block>
 

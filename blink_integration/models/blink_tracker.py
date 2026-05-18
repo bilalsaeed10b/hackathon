@@ -150,7 +150,21 @@ class BlinkTracker(models.Model):
         mapping = self.env['ir.config_parameter'].sudo().get_param(
             'blink_integration.product_mapping', default='sku'
         )
-        return mapping if mapping in ('sku', 'barcode', 'blink_product_id') else 'sku'
+        allowed = ('sku', 'barcode', 'blink_product_id', 'sku_then_pos', 'pos_then_sku')
+        return mapping if mapping in allowed else 'sku'
+
+    def _get_pos_mapping_target_field(self):
+        target_field = self.env['ir.config_parameter'].sudo().get_param(
+            'blink_integration.pos_mapping_target_field', default='blink_product_id'
+        )
+        allowed = ('blink_product_id', 'default_code', 'barcode')
+        return target_field if target_field in allowed else 'blink_product_id'
+
+    def _get_duplicate_product_policy(self):
+        policy = self.env['ir.config_parameter'].sudo().get_param(
+            'blink_integration.product_duplicate_policy', default='newest'
+        )
+        return policy if policy in ('newest', 'oldest', 'error') else 'newest'
 
     def _get_config_selection(self, parameter, default, allowed_values):
         value = self.env['ir.config_parameter'].sudo().get_param(parameter, default=default)
@@ -161,6 +175,13 @@ class BlinkTracker(models.Model):
         if isinstance(value, bool):
             return value
         return str(value).lower() in ('1', 'true', 'yes', 'on')
+
+    def _get_config_int(self, parameter, default=0):
+        value = self.env['ir.config_parameter'].sudo().get_param(parameter, default=default)
+        try:
+            return int(value or default)
+        except (TypeError, ValueError):
+            return default
 
     def _sale_order_creation_timing(self):
         return self._get_config_selection(
@@ -200,16 +221,34 @@ class BlinkTracker(models.Model):
     def _auto_create_service_products(self):
         return self._get_config_bool('blink_integration.auto_create_service_products', default=True)
 
+    def _refetch_existing_order_action(self):
+        return self._get_config_selection(
+            'blink_integration.refetch_existing_order_action',
+            'log_status',
+            ('skip', 'log_status', 'documents'),
+        )
+
+    def _refetch_create_missing_orders(self):
+        return self._get_config_bool('blink_integration.refetch_create_missing_orders', default=True)
+
+    def _refetch_skip_terminal_logs(self):
+        return self._get_config_bool('blink_integration.refetch_skip_terminal_logs', default=True)
+
+    def _refetch_page_limit(self):
+        return max(self._get_config_int('blink_integration.refetch_page_limit', default=5), 1)
+
+    def _refetch_max_orders(self):
+        return max(self._get_config_int('blink_integration.refetch_max_orders', default=100), 1)
+
     def _should_create_sale_order(self, data, event):
         timing = self._sale_order_creation_timing()
-        status_code = self._blink_status_code(data.get('status'))
         if timing == 'received':
-            return event == 'received'
-        return event == 'accepted' or status_code == 1
+            return True
+        return self._blink_event_reached(event, 'accepted')
 
     def _should_confirm_sale_order(self, event):
         timing = self._auto_confirm_timing()
-        return timing != 'manual' and timing == event
+        return timing != 'manual' and self._blink_event_reached(event, timing)
 
     def _blink_order_id(self, data):
         return str(
@@ -238,6 +277,25 @@ class BlinkTracker(models.Model):
             'CANCELLED': 4,
             'CANCELED': 4,
         }.get(status_text.upper(), 0)
+
+    def _blink_event_from_status(self, status):
+        status_code = self._blink_status_code(status)
+        if status_code == 3:
+            return 'delivered'
+        if status_code == 2:
+            return 'dispatched'
+        if status_code in (1, 6):
+            return 'accepted'
+        return 'received'
+
+    def _blink_event_reached(self, current_event, target_event):
+        sequence = {
+            'received': 1,
+            'accepted': 2,
+            'dispatched': 3,
+            'delivered': 4,
+        }
+        return sequence.get(current_event, 0) >= sequence.get(target_event, 0)
 
     def _normalize_payment_method(self, payment_method):
         payment_text = str(payment_method or '').lower()
@@ -269,24 +327,7 @@ class BlinkTracker(models.Model):
         options = item.get('options') or item.get('modifiers') or item.get('modifier_options') or []
         return options if isinstance(options, list) else []
 
-    def _candidate_values(self, item, is_option=False):
-        mapping = self._get_product_mapping()
-        if mapping == 'barcode':
-            keys = ['barcode', 'bar_code', 'product_barcode', 'ean']
-            if is_option:
-                keys = ['modifier_option_barcode', 'option_barcode'] + keys
-        elif mapping == 'blink_product_id':
-            keys = ['product_id', 'blink_product_id', 'item_id', 'id']
-            if is_option:
-                keys = ['modifier_option_id', 'blink_modifier_option_id', 'option_id'] + keys
-        else:
-            keys = ['sku', 'product_sku', 'default_code', 'internal_reference']
-            if is_option:
-                keys = ['modifier_option_sku', 'option_sku'] + keys
-            keys += ['product_id', 'blink_product_id', 'item_id']
-            if is_option:
-                keys += ['modifier_option_id']
-
+    def _values_from_keys(self, item, keys):
         seen = set()
         values = []
         for key in keys:
@@ -296,25 +337,88 @@ class BlinkTracker(models.Model):
                 values.append(value)
         return values
 
-    def _find_product_for_blink_item(self, item, is_option=False):
-        mapping = self._get_product_mapping()
-        field_name = {
-            'sku': 'default_code',
-            'barcode': 'barcode',
-            'blink_product_id': 'blink_product_id',
-        }[mapping]
-        Product = self.env['product.product'].sudo()
+    def _blink_sku_values(self, item, is_option=False):
+        keys = ['sku', 'product_sku', 'default_code', 'internal_reference', 'code']
+        if is_option:
+            keys = ['modifier_option_sku', 'option_sku', 'modifier_option_code', 'option_code'] + keys
+        return self._values_from_keys(item, keys)
 
-        for candidate in self._candidate_values(item, is_option=is_option):
-            product = Product.search([(field_name, '=', candidate)], order='id desc', limit=1)
-            if product and product.uom_id:
-                return product, candidate
-            if product:
-                _logger.warning(
-                    "Blink product candidate %s matched %s but the product has no UoM.",
-                    candidate,
-                    product.display_name,
-                )
+    def _blink_pos_mapping_values(self, item, is_option=False):
+        keys = [
+            'pos_mapping_id',
+            'pos_mapping',
+            'mapping_id',
+            'product_mapping_id',
+            'product_id',
+            'blink_product_id',
+            'blink_item_id',
+            'item_id',
+            'id',
+        ]
+        if is_option:
+            keys = [
+                'modifier_option_pos_mapping_id',
+                'option_pos_mapping_id',
+                'modifier_option_mapping_id',
+                'option_mapping_id',
+                'modifier_option_id',
+                'blink_modifier_option_id',
+                'sub_option_id',
+                'option_id',
+            ] + keys
+        return self._values_from_keys(item, keys)
+
+    def _product_match_attempts(self, item, is_option=False):
+        mapping = self._get_product_mapping()
+        sku_values = self._blink_sku_values(item, is_option=is_option)
+        pos_values = self._blink_pos_mapping_values(item, is_option=is_option)
+        pos_target_field = self._get_pos_mapping_target_field()
+
+        if mapping == 'barcode':
+            return [('barcode', sku_values, _('Blink SKU'))]
+        if mapping == 'blink_product_id':
+            return [(pos_target_field, pos_values, _('Blink POS Mapping ID'))]
+        if mapping == 'sku_then_pos':
+            return [
+                ('default_code', sku_values, _('Blink SKU')),
+                ('barcode', sku_values, _('Blink SKU')),
+                (pos_target_field, pos_values, _('Blink POS Mapping ID')),
+            ]
+        if mapping == 'pos_then_sku':
+            return [
+                (pos_target_field, pos_values, _('Blink POS Mapping ID')),
+                ('default_code', sku_values, _('Blink SKU')),
+                ('barcode', sku_values, _('Blink SKU')),
+            ]
+        return [('default_code', sku_values, _('Blink SKU'))]
+
+    def _find_product_for_blink_item(self, item, is_option=False):
+        Product = self.env['product.product'].sudo()
+        duplicate_policy = self._get_duplicate_product_policy()
+        order = 'id asc' if duplicate_policy == 'oldest' else 'id desc'
+
+        for field_name, candidates, source_label in self._product_match_attempts(item, is_option=is_option):
+            for candidate in candidates:
+                domain = [(field_name, '=', candidate)]
+                if duplicate_policy == 'error' and Product.search_count(domain) > 1:
+                    raise UserError(_(
+                        "Multiple Odoo products match %(source)s '%(value)s' on %(field)s. "
+                        "Fix duplicate product data or change the duplicate match policy in Blink settings."
+                    ) % {
+                        'source': source_label,
+                        'value': candidate,
+                        'field': field_name,
+                    })
+                product = Product.search(domain, order=order, limit=1)
+                if product and product.uom_id:
+                    return product, candidate
+                if product:
+                    _logger.warning(
+                        "Blink product candidate %s matched %s on %s but the product has no UoM.",
+                        candidate,
+                        product.display_name,
+                        field_name,
+                    )
         return Product.browse(), False
 
     def _get_or_create_service_product(self, default_code, name):
@@ -339,14 +443,9 @@ class BlinkTracker(models.Model):
             })
         return Product.create(values)
 
-    def _record_blink_product(self, tracker, item, product=False, mapping_value=False):
-        blink_product_id = str(
-            item.get('product_id')
-            or item.get('blink_product_id')
-            or item.get('item_id')
-            or item.get('modifier_option_id')
-            or ''
-        ).strip()
+    def _record_blink_product(self, tracker, item, product=False, mapping_value=False, is_option=False):
+        pos_values = self._blink_pos_mapping_values(item, is_option=is_option)
+        blink_product_id = pos_values[0] if pos_values else ''
         if not blink_product_id and not mapping_value:
             return self.env['blink.product'].browse()
 
@@ -450,7 +549,13 @@ class BlinkTracker(models.Model):
                     continue
 
                 option_product, option_mapping_value = self._find_product_for_blink_item(option, is_option=True)
-                self._record_blink_product(tracker, option, product=option_product, mapping_value=option_mapping_value)
+                self._record_blink_product(
+                    tracker,
+                    option,
+                    product=option_product,
+                    mapping_value=option_mapping_value,
+                    is_option=True,
+                )
                 if not option_product:
                     missing_products.append(option_name)
                     continue
@@ -508,6 +613,16 @@ class BlinkTracker(models.Model):
             return fields.Datetime.to_datetime(date_value)
         except Exception:
             return False
+
+    def _blink_order_in_datetime_range(self, data, date_from=False, date_to=False):
+        order_date = self._parse_blink_order_date(data)
+        if not order_date:
+            return True
+        if date_from and order_date < date_from:
+            return False
+        if date_to and order_date > date_to:
+            return False
+        return True
 
     def _create_sale_order_from_blink(self, data, tracker=False, company=False, confirm=True):
         company = company or self.env.company
@@ -615,6 +730,224 @@ class BlinkTracker(models.Model):
                 return data
         raise UserError(_("Could not fetch Blink order %s.") % blink_order_id)
 
+    def _fetch_blink_order_summaries(self, auth_headers, date_from=False, date_to=False, page_limit=False, max_orders=False):
+        page_limit = page_limit or self._refetch_page_limit()
+        max_orders = max_orders or self._refetch_max_orders()
+        summaries = []
+        seen = set()
+
+        for page in range(1, page_limit + 1):
+            response = requests.get(
+                self._blink_endpoint('/interface/v1/getOrderList'),
+                headers=auth_headers,
+                params={'page': page},
+                timeout=30,
+            )
+            if response.status_code not in (200, 201):
+                raise UserError(_("Blink order list fetch failed (HTTP %s): %s") % (response.status_code, response.text))
+
+            body = response.json()
+            if isinstance(body, dict):
+                page_orders = body.get('data') or []
+                pagination = body.get('pagination') or {}
+            elif isinstance(body, list):
+                page_orders = body
+                pagination = {}
+            else:
+                page_orders = []
+                pagination = {}
+
+            for summary in page_orders:
+                if not isinstance(summary, dict):
+                    continue
+                blink_order_id = self._blink_order_id(summary)
+                if not blink_order_id or blink_order_id in seen:
+                    continue
+                if not self._blink_order_in_datetime_range(summary, date_from=date_from, date_to=date_to):
+                    continue
+                seen.add(blink_order_id)
+                summaries.append(summary)
+                if len(summaries) >= max_orders:
+                    return summaries
+
+            if pagination and not pagination.get('has_more') and page >= int(pagination.get('last_page') or page):
+                break
+
+        return summaries
+
+    def _sync_blink_order_ids(self, blink_order_ids, tracker=False, explicit=False, date_from=False, date_to=False, source='manual'):
+        tracker = tracker or self._get_or_create_tracker()
+        token = tracker._blink_login(username=tracker.username, password=tracker.password)
+        headers = tracker._blink_headers(token)
+
+        stats = {
+            'created': [],
+            'updated': [],
+            'skipped': [],
+            'failed': [],
+        }
+        terminal_statuses = ('success', 'delivered', 'dispatched', 'cancelled')
+
+        for blink_order_id in list(dict.fromkeys(str(order_id).strip() for order_id in blink_order_ids if str(order_id).strip())):
+            try:
+                existing_order = self.env['sale.order'].sudo().search([
+                    ('blink_order_id', '=', blink_order_id),
+                ], limit=1)
+                existing_log = self.env['blink.order.log'].sudo().search([
+                    ('blink_id', '=', blink_order_id),
+                ], limit=1)
+
+                if (
+                    not explicit
+                    and self._refetch_skip_terminal_logs()
+                    and existing_log
+                    and existing_log.status in terminal_statuses
+                    and existing_order
+                ):
+                    stats['skipped'].append((blink_order_id, _("Already completed in Odoo.")))
+                    continue
+
+                existing_action = self._refetch_existing_order_action()
+                if existing_order and existing_action == 'skip':
+                    stats['skipped'].append((blink_order_id, _("Sale Order already exists: %s") % existing_order.name))
+                    continue
+
+                order_data = tracker._fetch_blink_order_detail(headers, blink_order_id)
+                if not self._blink_order_in_datetime_range(order_data, date_from=date_from, date_to=date_to):
+                    stats['skipped'].append((blink_order_id, _("Outside selected date range.")))
+                    continue
+
+                status_code = tracker._blink_status_code(order_data.get('status'))
+                event = tracker._blink_event_from_status(order_data.get('status'))
+
+                if existing_order:
+                    status_value = str(status_code)
+                    if status_value in ('0', '1', '2', '3', '4', '6'):
+                        existing_order.sudo().write({'blink_order_status': status_value})
+                    automation_result = {}
+                    if existing_action == 'documents':
+                        automation_result = tracker._run_document_automation(existing_order, event)
+
+                    log = tracker._update_or_create_order_log(blink_order_id, {
+                        'tracker_id': tracker.id,
+                        'order_id': str(existing_order.id),
+                        'order_name': existing_order.name,
+                        'status': 'success',
+                        'remarks': _('Re-fetched from Blink; existing Sale Order refreshed.'),
+                        'payment_method': existing_order.payment_method,
+                        'sales_channel_id': existing_order.sales_channel_id.id,
+                        'order_type': existing_order.order_type,
+                        'response': json.dumps(order_data),
+                    }, data=order_data)
+                    stats['updated'].append((blink_order_id, existing_order.name, log.id, automation_result))
+                    continue
+
+                if not self._refetch_create_missing_orders():
+                    log = tracker._update_or_create_order_log(blink_order_id, {
+                        'tracker_id': tracker.id,
+                        'status': 'partial',
+                        'remarks': _('Fetched from Blink. Missing order creation is disabled in settings.'),
+                        'payment_method': tracker._normalize_payment_method(order_data.get('payment_method')),
+                        'order_type': tracker._normalize_order_type(order_data.get('type') or order_data.get('delivery_type')),
+                        'response': json.dumps(order_data),
+                    }, data=order_data)
+                    stats['skipped'].append((blink_order_id, _("Creation disabled by settings."), log.id))
+                    continue
+
+                if not tracker._should_create_sale_order(order_data, event):
+                    log = tracker._update_or_create_order_log(blink_order_id, {
+                        'tracker_id': tracker.id,
+                        'status': 'partial',
+                        'remarks': _('Fetched from Blink. Sale Order creation skipped by current automation settings.'),
+                        'payment_method': tracker._normalize_payment_method(order_data.get('payment_method')),
+                        'order_type': tracker._normalize_order_type(order_data.get('type') or order_data.get('delivery_type')),
+                        'response': json.dumps(order_data),
+                    }, data=order_data)
+                    stats['skipped'].append((blink_order_id, _("Not ready for Sale Order creation by settings."), log.id))
+                    continue
+
+                sale_order, missing_products, sales_channel = tracker._create_sale_order_from_blink(
+                    order_data,
+                    tracker=tracker,
+                    company=self.env.company,
+                    confirm=tracker._should_confirm_sale_order(event),
+                )
+                if not sale_order:
+                    message = _('No matching Odoo products found: %s') % ', '.join(missing_products)
+                    tracker._update_or_create_order_log(blink_order_id, {
+                        'tracker_id': tracker.id,
+                        'status': 'failed',
+                        'remarks': message,
+                        'response': json.dumps(order_data),
+                    }, data=order_data)
+                    stats['failed'].append((blink_order_id, message))
+                    continue
+
+                automation_result = tracker._run_document_automation(sale_order, event)
+                status = 'partial' if missing_products else 'success'
+                remarks = _('Re-fetched from Blink; Sale Order created.')
+                if missing_products:
+                    remarks += _(' Missing products skipped: %s') % ', '.join(missing_products)
+                log = tracker._update_or_create_order_log(blink_order_id, {
+                    'tracker_id': tracker.id,
+                    'order_id': str(sale_order.id),
+                    'order_name': sale_order.name,
+                    'status': status,
+                    'remarks': remarks,
+                    'payment_method': sale_order.payment_method,
+                    'sales_channel_id': sales_channel.id if sales_channel else False,
+                    'order_type': sale_order.order_type,
+                    'response': json.dumps(order_data),
+                }, data=order_data)
+                stats['created'].append((blink_order_id, sale_order.name, log.id, automation_result))
+
+            except Exception as error:
+                _logger.exception("Failed to re-fetch Blink order %s", blink_order_id)
+                tracker._update_or_create_order_log(blink_order_id, {
+                    'tracker_id': tracker.id,
+                    'status': 'failed',
+                    'remarks': str(error),
+                })
+                stats['failed'].append((blink_order_id, str(error)))
+
+        tracker.last_fetched = fields.Datetime.now()
+        return stats
+
+    def _sync_blink_orders_from_range(self, date_from=False, date_to=False, tracker=False, explicit=False, source='manual'):
+        tracker = tracker or self._get_or_create_tracker()
+        token = tracker._blink_login(username=tracker.username, password=tracker.password)
+        headers = tracker._blink_headers(token)
+        summaries = tracker._fetch_blink_order_summaries(
+            headers,
+            date_from=date_from,
+            date_to=date_to,
+            page_limit=tracker._refetch_page_limit(),
+            max_orders=tracker._refetch_max_orders(),
+        )
+        blink_order_ids = [tracker._blink_order_id(summary) for summary in summaries if tracker._blink_order_id(summary)]
+        return tracker._sync_blink_order_ids(
+            blink_order_ids,
+            tracker=tracker,
+            explicit=explicit,
+            date_from=date_from,
+            date_to=date_to,
+            source=source,
+        )
+
+    def _auto_catchup_enabled(self):
+        return self._get_config_bool('blink_integration.auto_catchup_enabled', default=False)
+
+    def _auto_catchup_lookback_hours(self):
+        return max(self._get_config_int('blink_integration.auto_catchup_lookback_hours', default=24), 1)
+
+    def _cron_auto_catchup_blink_orders(self):
+        if not self._auto_catchup_enabled():
+            return False
+        date_to = fields.Datetime.now()
+        date_from = fields.Datetime.subtract(date_to, hours=self._auto_catchup_lookback_hours())
+        tracker = self._get_or_create_tracker()
+        return tracker._sync_blink_orders_from_range(date_from=date_from, date_to=date_to, tracker=tracker, source='scheduled')
+
     def action_fetch_blink_orders(self):
         for tracker in self:
             token = tracker._blink_login(username=tracker.username, password=tracker.password)
@@ -639,8 +972,7 @@ class BlinkTracker(models.Model):
                     continue
                 try:
                     order_data = tracker._fetch_blink_order_detail(headers, blink_order_id)
-                    status_code = tracker._blink_status_code(order_data.get('status'))
-                    event = 'accepted' if status_code == 1 else 'received'
+                    event = tracker._blink_event_from_status(order_data.get('status'))
                     if not tracker._should_create_sale_order(order_data, event):
                         tracker._update_or_create_order_log(blink_order_id, {
                             'tracker_id': tracker.id,
@@ -700,6 +1032,20 @@ class BlinkTracker(models.Model):
                     'sticky': False,
                 },
             }
+
+    def action_open_refetch_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Re-fetch Blink Orders'),
+            'res_model': 'blink.refetch.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_tracker_id': self.id,
+                'default_fetch_mode': 'tracker_logs',
+            },
+        }
 
     def _validate_sale_delivery(self, sale_order):
         try:
@@ -814,21 +1160,22 @@ class BlinkTracker(models.Model):
             )
             return result
 
-        if self._delivery_validation_timing() == event:
+        delivery_timing = self._delivery_validation_timing()
+        if delivery_timing != 'never' and self._blink_event_reached(event, delivery_timing):
             result['delivery_validated'] = self._validate_sale_delivery(sale_order)
 
         invoice = False
         invoice_timing = self._invoice_timing()
         payment_timing = self._payment_timing()
 
-        if invoice_timing == event:
+        if invoice_timing != 'never' and self._blink_event_reached(event, invoice_timing):
             invoice = self._ensure_invoice(sale_order)
             result['invoice'] = invoice
             if payment_timing == 'with_invoice':
                 self._register_invoice_payment(sale_order, invoice=invoice)
                 result['payment_processed'] = True
 
-        if payment_timing == event:
+        if payment_timing not in ('never', 'with_invoice') and self._blink_event_reached(event, payment_timing):
             invoice = invoice or self._ensure_invoice(sale_order)
             result['invoice'] = invoice
             self._register_invoice_payment(sale_order, invoice=invoice)
@@ -936,6 +1283,21 @@ class BlinkOrderLog(models.Model):
         [('DELIVERY','Delivery'), ('PICK-UP','Pickup')],
         string="Order Type"
     )
+
+    def action_refetch_order(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Re-fetch Blink Order'),
+            'res_model': 'blink.refetch.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_fetch_mode': 'ids',
+                'default_tracker_id': self.tracker_id.id,
+                'default_blink_order_ids': self.blink_id,
+            },
+        }
 
 class BlinkCustomer(models.Model):
     _name = 'blink.customer'

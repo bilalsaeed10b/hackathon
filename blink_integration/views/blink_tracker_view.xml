@@ -7,6 +7,7 @@
             <form string="Blink Tracker">
                 <header>
                     <button name="action_fetch_blink_orders" string="Fetch Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
+                    <button name="action_open_refetch_wizard" string="Re-fetch / Catch-up" type="object" class="btn-secondary" icon="fa-refresh"/>
                 </header>
                 <sheet>
                     <div class="oe_title">
@@ -60,6 +61,7 @@
                                         <field name="order_type" />
                                         <field name="remarks" />
                                         <field name="order_id" />
+                                        <button name="action_refetch_order" string="Refresh" type="object" icon="fa-refresh"/>
                                         <field name="response" optional="hide"/>
                                     </list>
                                 </field>
@@ -119,6 +121,7 @@
                 <field name="last_fetched" />
                 <field name="url" />
                 <field name="username" />
+                <button name="action_open_refetch_wizard" string="Re-fetch" type="object" icon="fa-refresh"/>
             </list>
         </field>
     </record>
@@ -143,6 +146,7 @@
                 <field name="sales_channel_id"/>
                 <field name="order_type"/>
                 <field name="remarks"/>
+                <button name="action_refetch_order" string="Refresh" type="object" icon="fa-refresh"/>
             </list>
         </field>
     </record>

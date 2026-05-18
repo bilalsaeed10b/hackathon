@@ -39,14 +39,38 @@ class ResConfigSettings(models.TransientModel):
     )
     blink_product_mapping = fields.Selection(
         [
-            ('sku', 'SKU / Internal Reference'),
-            ('barcode', 'Barcode'),
-            ('blink_product_id', 'Blink Product ID'),
+            ('sku', 'Blink SKU to Odoo Internal Reference'),
+            ('barcode', 'Blink SKU to Odoo Barcode'),
+            ('blink_product_id', 'Blink POS Mapping ID'),
+            ('sku_then_pos', 'Try SKU first, then POS Mapping ID'),
+            ('pos_then_sku', 'Try POS Mapping ID first, then SKU'),
         ],
         string="Product Mapping",
         default='sku',
         config_parameter='blink_integration.product_mapping',
-        help="Choose how incoming Blink order lines are matched to Odoo products before sale orders are created.",
+        help="Choose which Blink identifier is used to match incoming order lines to Odoo products.",
+    )
+    blink_pos_mapping_target_field = fields.Selection(
+        [
+            ('blink_product_id', 'Blink Product ID field'),
+            ('default_code', 'Internal Reference'),
+            ('barcode', 'Barcode'),
+        ],
+        string="POS Mapping ID Target",
+        default='blink_product_id',
+        config_parameter='blink_integration.pos_mapping_target_field',
+        help="Odoo product field searched when the selected strategy uses Blink POS Mapping ID.",
+    )
+    blink_product_duplicate_policy = fields.Selection(
+        [
+            ('newest', 'Use newest matching product'),
+            ('oldest', 'Use oldest matching product'),
+            ('error', 'Stop and show an error'),
+        ],
+        string="Duplicate Product Matches",
+        default='newest',
+        config_parameter='blink_integration.product_duplicate_policy',
+        help="Controls what happens if more than one Odoo product has the same selected SKU, barcode, or POS mapping value.",
     )
     blink_delivery_product_id = fields.Many2one(
         'product.product',
@@ -139,6 +163,53 @@ class ResConfigSettings(models.TransientModel):
         config_parameter='blink_integration.auto_create_service_products',
         help="Automatically creates default service products for delivery charges and discounts when no product is configured.",
     )
+    blink_refetch_existing_order_action = fields.Selection(
+        [
+            ('skip', 'Skip existing sale orders'),
+            ('log_status', 'Refresh log and status only'),
+            ('documents', 'Refresh log, status, and documents'),
+        ],
+        string="Existing Order Re-fetch",
+        default='log_status',
+        config_parameter='blink_integration.refetch_existing_order_action',
+        help="Controls what re-fetch does when the Blink sale order already exists. It never rewrites existing order lines.",
+    )
+    blink_refetch_create_missing_orders = fields.Boolean(
+        string="Create Missing Orders",
+        default=True,
+        config_parameter='blink_integration.refetch_create_missing_orders',
+        help="When enabled, re-fetch creates missing sale orders if settings allow creation at the current Blink status.",
+    )
+    blink_refetch_skip_terminal_logs = fields.Boolean(
+        string="Skip Completed Logs",
+        default=True,
+        config_parameter='blink_integration.refetch_skip_terminal_logs',
+        help="Skips successful, delivered, dispatched, and cancelled logs during catch-up unless the order is explicitly requested.",
+    )
+    blink_refetch_page_limit = fields.Integer(
+        string="Order List Page Limit",
+        default=5,
+        config_parameter='blink_integration.refetch_page_limit',
+        help="Maximum pages read from Blink getOrderList for today/date-range sync. Keeps catch-up runs controlled.",
+    )
+    blink_refetch_max_orders = fields.Integer(
+        string="Maximum Orders per Run",
+        default=100,
+        config_parameter='blink_integration.refetch_max_orders',
+        help="Maximum Blink orders processed in one manual or scheduled catch-up run.",
+    )
+    blink_auto_catchup_enabled = fields.Boolean(
+        string="Scheduled Catch-up",
+        default=False,
+        config_parameter='blink_integration.auto_catchup_enabled',
+        help="Runs a scheduled Blink catch-up job to look for missed orders without a user starting the wizard.",
+    )
+    blink_auto_catchup_lookback_hours = fields.Integer(
+        string="Catch-up Lookback Hours",
+        default=24,
+        config_parameter='blink_integration.auto_catchup_lookback_hours',
+        help="Scheduled catch-up scans Blink orders from this many hours back.",
+    )
     blink_log_retention_days = fields.Integer(
         string="Log Retention Days",
         default=0,
@@ -163,6 +234,12 @@ class ResConfigSettings(models.TransientModel):
 
             if settings.blink_log_retention_days < 0:
                 errors.append(_("Log Retention Days cannot be negative. Use 0 to keep logs forever."))
+            if settings.blink_refetch_page_limit <= 0:
+                errors.append(_("Order List Page Limit must be greater than 0."))
+            if settings.blink_refetch_max_orders <= 0:
+                errors.append(_("Maximum Orders per Run must be greater than 0."))
+            if settings.blink_auto_catchup_lookback_hours <= 0:
+                errors.append(_("Catch-up Lookback Hours must be greater than 0."))
 
             if confirm_timing != 'manual' and settings._blink_stage_is_before(confirm_timing, creation_timing):
                 errors.append(_(
@@ -235,7 +312,12 @@ class ResConfigSettings(models.TransientModel):
 
     def set_values(self):
         self._validate_blink_automation_settings()
-        return super().set_values()
+        result = super().set_values()
+        cron = self.env.ref('blink_integration.ir_cron_blink_auto_catchup', raise_if_not_found=False)
+        if cron:
+            for settings in self:
+                cron.sudo().write({'active': bool(settings.blink_auto_catchup_enabled)})
+        return result
 
     def action_cleanup_blink_logs(self):
         self.ensure_one()

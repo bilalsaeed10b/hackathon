@@ -8,7 +8,7 @@ class ProductTemplate(models.Model):
         string="Blink Product ID",
         copy=False,
         index=True,
-        help="External product identifier from Blink. Used when Blink product mapping is set to Blink Product ID.",
+        help="Blink POS Mapping ID for this product. Use this when Blink settings map POS Mapping ID to the custom Blink Product ID field.",
     )
 
 

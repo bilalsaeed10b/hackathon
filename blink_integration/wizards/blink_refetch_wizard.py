@@ -4,6 +4,7 @@ from odoo.exceptions import UserError
 import requests
 import json
 import logging
+from datetime import datetime, time
 
 _logger = logging.getLogger(__name__)
 
@@ -15,10 +16,34 @@ class BlinkRefetchWizard(models.TransientModel):
     _name = 'blink.refetch.wizard'
     _description = 'Re-fetch Blink Orders'
 
+    fetch_mode = fields.Selection(
+        [
+            ('ids', 'Specific Order IDs'),
+            ('today', "Today's Orders"),
+            ('date_range', 'Date/Time Range'),
+            ('tracker_logs', 'Failed/Partial Tracker Logs'),
+        ],
+        string="Re-fetch Mode",
+        default='ids',
+        required=True,
+        help="Choose how Odoo should find Blink orders to check.",
+    )
+    tracker_id = fields.Many2one(
+        'blink.tracker',
+        string="Tracker",
+        help="Tracker used for API credentials and for selecting failed/partial log rows.",
+    )
     blink_order_ids = fields.Char(
         string="Blink Order IDs", 
         help="Comma-separated list of Blink Order IDs (e.g. 26979230, 26979232)", 
-        required=True
+    )
+    date_from = fields.Datetime(
+        string="From",
+        help="Start of the Blink order date/time range.",
+    )
+    date_to = fields.Datetime(
+        string="To",
+        help="End of the Blink order date/time range.",
     )
     result_html = fields.Html(string="Result Summary", readonly=True)
     state = fields.Selection([
@@ -455,8 +480,7 @@ class BlinkRefetchWizard(models.TransientModel):
                     stats['updated'].append((blink_order_id, existing_order.name, log.id))
                     continue
 
-                status_code = service._blink_status_code(order_data.get('status'))
-                event = 'accepted' if status_code == 1 else 'received'
+                event = service._blink_event_from_status(order_data.get('status'))
                 sale_order, missing_products, sales_channel = service._create_sale_order_from_blink(
                     order_data,
                     tracker=tracker,
@@ -512,13 +536,20 @@ class BlinkRefetchWizard(models.TransientModel):
         html = ["<div>"]
         if stats['created']:
             html.append("<h4>Created Sale Orders</h4><ul>")
-            for blink_order_id, order_name, log_id in stats['created']:
+            for blink_order_id, order_name, log_id, _automation in stats['created']:
                 html.append("<li><b>%s</b>: %s (log #%s)</li>" % (blink_order_id, order_name, log_id))
             html.append("</ul>")
         if stats['updated']:
-            html.append("<h4>Already Synced</h4><ul>")
-            for blink_order_id, order_name, log_id in stats['updated']:
+            html.append("<h4>Refreshed Existing Sale Orders</h4><ul>")
+            for blink_order_id, order_name, log_id, _automation in stats['updated']:
                 html.append("<li><b>%s</b>: %s (log #%s)</li>" % (blink_order_id, order_name, log_id))
+            html.append("</ul>")
+        if stats.get('skipped'):
+            html.append("<h4>Skipped</h4><ul>")
+            for skipped in stats['skipped']:
+                blink_order_id = skipped[0]
+                message = skipped[1] if len(skipped) > 1 else _("Skipped")
+                html.append("<li><b>%s</b>: %s</li>" % (blink_order_id, message))
             html.append("</ul>")
         if stats['failed']:
             html.append("<h4>Failed</h4><ul>")
@@ -535,7 +566,53 @@ class BlinkRefetchWizard(models.TransientModel):
         Login to Blink, fetch orders in the chosen date range, and sync missing ones.
         """
         self.ensure_one()
-        return self._action_refetch_orders_generic()
+        service = self.env['blink.tracker'].sudo()
+        tracker = self.tracker_id or service._get_or_create_tracker()
+        explicit = self.fetch_mode == 'ids'
+
+        if self.fetch_mode == 'ids':
+            if not self.blink_order_ids:
+                raise UserError(_("Please provide at least one Blink Order ID."))
+            blink_order_ids = [
+                order_id.strip() for order_id in self.blink_order_ids.split(',') if order_id.strip()
+            ]
+            stats = service._sync_blink_order_ids(blink_order_ids, tracker=tracker, explicit=True, source='manual')
+        elif self.fetch_mode == 'today':
+            today = fields.Date.context_today(self)
+            date_from = datetime.combine(today, time.min)
+            date_to = datetime.combine(today, time.max)
+            stats = service._sync_blink_orders_from_range(
+                date_from=date_from,
+                date_to=date_to,
+                tracker=tracker,
+                source='today',
+            )
+        elif self.fetch_mode == 'date_range':
+            if not self.date_from or not self.date_to:
+                raise UserError(_("Please provide both From and To date/time values."))
+            if self.date_from > self.date_to:
+                raise UserError(_("The From date/time must be before the To date/time."))
+            stats = service._sync_blink_orders_from_range(
+                date_from=self.date_from,
+                date_to=self.date_to,
+                tracker=tracker,
+                source='date_range',
+            )
+        else:
+            domain = [('blink_id', '!=', False), ('status', 'in', ('failed', 'partial'))]
+            if tracker:
+                domain.append(('tracker_id', '=', tracker.id))
+            logs = self.env['blink.order.log'].sudo().search(domain, order='date desc', limit=service._refetch_max_orders())
+            blink_order_ids = logs.mapped('blink_id')
+            if not blink_order_ids:
+                raise UserError(_("No failed or partial Blink tracker logs were found to refresh."))
+            stats = service._sync_blink_order_ids(blink_order_ids, tracker=tracker, source='tracker_logs')
+
+        self.write({
+            'result_html': self._build_generic_result_html(stats),
+            'state': 'done'
+        })
+        return self._reload_wizard()
         # -- Login --
         token = self._blink_login()
         auth_headers = {

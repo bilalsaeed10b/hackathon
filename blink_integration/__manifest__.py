@@ -8,6 +8,7 @@
     'depends': ['sale_stock', 'account'],
     'data': [
         'security/ir.model.access.csv',
+        'data/ir_cron.xml',
         'views/blink_cancel_wizard.xml',
         'views/blink_refetch_wizard.xml',
         'views/blink_tracker_view.xml',
