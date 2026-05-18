@@ -28,13 +28,12 @@
                     </div>
 
                     <div class="alert alert-info" role="alert" invisible="state == 'done'">
-                        Choose Specific IDs for support cases, Today's Orders for quick catch-up, Date/Time Range for controlled backfills, or Tracker Logs to retry failed and partial rows.
+                        Choose Specific IDs for support cases, Today's Orders for quick catch-up, or Date/Time Range for controlled backfills. Failed and partial tracker logs are retried from the Blink Tracker screen.
                     </div>
 
                     <group invisible="state == 'done'">
                         <group string="Selection">
                             <field name="fetch_mode" widget="radio"/>
-                            <field name="tracker_id"/>
                         </group>
                         <group string="Order IDs" invisible="fetch_mode != 'ids'">
                             <field name="blink_order_ids" required="fetch_mode == 'ids'" placeholder="e.g. 26979230, 26979232, 26979234"/>

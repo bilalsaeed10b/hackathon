@@ -5,6 +5,7 @@ import requests
 import json
 import logging
 from datetime import datetime, time
+import pytz
 
 _logger = logging.getLogger(__name__)
 
@@ -21,17 +22,11 @@ class BlinkRefetchWizard(models.TransientModel):
             ('ids', 'Specific Order IDs'),
             ('today', "Today's Orders"),
             ('date_range', 'Date/Time Range'),
-            ('tracker_logs', 'Failed/Partial Tracker Logs'),
         ],
         string="Re-fetch Mode",
         default='ids',
         required=True,
         help="Choose how Odoo should find Blink orders to check.",
-    )
-    tracker_id = fields.Many2one(
-        'blink.tracker',
-        string="Tracker",
-        help="Tracker used for API credentials and for selecting failed/partial log rows.",
     )
     blink_order_ids = fields.Char(
         string="Blink Order IDs", 
@@ -561,14 +556,22 @@ class BlinkRefetchWizard(models.TransientModel):
         html.append("</div>")
         return "".join(html)
 
+    def _today_datetime_range(self):
+        today = fields.Date.context_today(self)
+        timezone = pytz.timezone(self.env.user.tz or 'UTC')
+        local_start = timezone.localize(datetime.combine(today, time.min))
+        local_end = timezone.localize(datetime.combine(today, time.max))
+        return (
+            local_start.astimezone(pytz.UTC).replace(tzinfo=None),
+            local_end.astimezone(pytz.UTC).replace(tzinfo=None),
+        )
+
     def action_refetch_orders(self):
         """
         Login to Blink, fetch orders in the chosen date range, and sync missing ones.
         """
         self.ensure_one()
         service = self.env['blink.tracker'].sudo()
-        tracker = self.tracker_id or service._get_or_create_tracker()
-        explicit = self.fetch_mode == 'ids'
 
         if self.fetch_mode == 'ids':
             if not self.blink_order_ids:
@@ -576,18 +579,15 @@ class BlinkRefetchWizard(models.TransientModel):
             blink_order_ids = [
                 order_id.strip() for order_id in self.blink_order_ids.split(',') if order_id.strip()
             ]
-            stats = service._sync_blink_order_ids(blink_order_ids, tracker=tracker, explicit=True, source='manual')
+            stats = service._sync_blink_order_ids(blink_order_ids, explicit=True, source='manual')
         elif self.fetch_mode == 'today':
-            today = fields.Date.context_today(self)
-            date_from = datetime.combine(today, time.min)
-            date_to = datetime.combine(today, time.max)
+            date_from, date_to = self._today_datetime_range()
             stats = service._sync_blink_orders_from_range(
                 date_from=date_from,
                 date_to=date_to,
-                tracker=tracker,
                 source='today',
             )
-        elif self.fetch_mode == 'date_range':
+        else:
             if not self.date_from or not self.date_to:
                 raise UserError(_("Please provide both From and To date/time values."))
             if self.date_from > self.date_to:
@@ -595,18 +595,8 @@ class BlinkRefetchWizard(models.TransientModel):
             stats = service._sync_blink_orders_from_range(
                 date_from=self.date_from,
                 date_to=self.date_to,
-                tracker=tracker,
                 source='date_range',
             )
-        else:
-            domain = [('blink_id', '!=', False), ('status', 'in', ('failed', 'partial'))]
-            if tracker:
-                domain.append(('tracker_id', '=', tracker.id))
-            logs = self.env['blink.order.log'].sudo().search(domain, order='date desc', limit=service._refetch_max_orders())
-            blink_order_ids = logs.mapped('blink_id')
-            if not blink_order_ids:
-                raise UserError(_("No failed or partial Blink tracker logs were found to refresh."))
-            stats = service._sync_blink_order_ids(blink_order_ids, tracker=tracker, source='tracker_logs')
 
         self.write({
             'result_html': self._build_generic_result_html(stats),

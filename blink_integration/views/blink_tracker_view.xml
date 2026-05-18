@@ -6,10 +6,10 @@
         <field name="arch" type="xml">
             <form string="Blink Tracker">
                 <header>
-                    <button name="action_fetch_blink_orders" string="Fetch Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
-                    <button name="action_open_refetch_wizard" string="Re-fetch / Catch-up" type="object" class="btn-secondary" icon="fa-refresh"/>
+                    <button name="action_refetch_failed_logs" string="Retry Failed Logs" type="object" class="btn-secondary" icon="fa-refresh" invisible="not has_failed_order_logs"/>
                 </header>
                 <sheet>
+                    <field name="has_failed_order_logs" invisible="1"/>
                     <div class="oe_title">
                         <div class="d-flex align-items-center gap-3">
                             <img src="/blink_integration/static/description/blinkLogo.png"
@@ -18,22 +18,15 @@
                             <div>
                                 <h1 class="mb-1">Blink Tracker</h1>
                                 <p class="text-muted mb-0">
-                                    Configure the API connection, fetch orders manually, and review what Blink synced into Odoo.
+                                    Review Blink sync history and retry failed or partial order logs.
                                 </p>
                             </div>
                         </div>
                     </div>
 
-                    <group string="Connection" col="2">
-                        <group>
-                            <field name="url" placeholder="https://api.blinkco.io"/>
-                            <field name="username" placeholder="Blink username or email"/>
-                            <field name="password" password="True" placeholder="Blink password"/>
-                        </group>
-                        <group>
-                            <field name="created_date" readonly="1"/>
-                            <field name="last_fetched" readonly="1"/>
-                        </group>
+                    <group col="2">
+                        <field name="created_date" readonly="1"/>
+                        <field name="last_fetched" readonly="1"/>
                     </group>
 
                     <notebook>
@@ -43,7 +36,8 @@
                                 Each row shows one Blink order processing attempt. Use failed or partial rows to diagnose product mapping, journal, delivery, invoice, or payment issues.
                             </div>
 
-                                <field name="order_log_ids" nolabel="1" widget="one2many_list" context="{'no_open': True}">
+                            <div style="overflow-x: auto; width: 100%;">
+                                <field name="order_log_ids" nolabel="1" widget="one2many_list" context="{'no_open': True}" style="min-width: 1500px;">
                                     <list editable="bottom" default_order="id desc"
                                           decoration-success="status in ('success', 'delivered')"
                                           decoration-warning="status in ('partial', 'ready', 'dispatched')"
@@ -61,10 +55,11 @@
                                         <field name="order_type" />
                                         <field name="remarks" />
                                         <field name="order_id" />
-                                        <button name="action_refetch_order" string="Refresh" type="object" icon="fa-refresh"/>
                                         <field name="response" optional="hide"/>
+                                        <button name="action_refetch_order" string="Refresh" type="object" icon="fa-refresh"/>
                                     </list>
                                 </field>
+                            </div>
                         </page>
 
                         <page string="Customers" name="customers">
@@ -114,14 +109,10 @@
         <field name="model">blink.tracker</field>
         <field name="arch" type="xml">
             <list string="Blink Trackers" create="true" edit="true" default_order="id desc">
-                <header>
-                    <button name="action_fetch_blink_orders" string="Fetch Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
-                </header>
+                <field name="has_failed_order_logs" column_invisible="1"/>
                 <field name="created_date" />
                 <field name="last_fetched" />
-                <field name="url" />
-                <field name="username" />
-                <button name="action_open_refetch_wizard" string="Re-fetch" type="object" icon="fa-refresh"/>
+                <button name="action_refetch_failed_logs" string="Retry Failed" type="object" icon="fa-refresh" invisible="not has_failed_order_logs"/>
             </list>
         </field>
     </record>
@@ -146,6 +137,8 @@
                 <field name="sales_channel_id"/>
                 <field name="order_type"/>
                 <field name="remarks"/>
+                <field name="order_id"/>
+                <field name="response" optional="hide"/>
                 <button name="action_refetch_order" string="Refresh" type="object" icon="fa-refresh"/>
             </list>
         </field>
