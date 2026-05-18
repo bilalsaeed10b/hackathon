@@ -1,9 +1,25 @@
 from odoo import _, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
+
+    _BLINK_STAGE_SEQUENCE = {
+        'received': 1,
+        'accepted': 2,
+        'dispatched': 3,
+        'delivered': 4,
+    }
+    _BLINK_STAGE_LABELS = {
+        'received': "When order is received",
+        'accepted': "When order is accepted",
+        'dispatched': "When dispatched",
+        'delivered': "When delivered",
+        'manual': "Manual",
+        'never': "Never",
+        'with_invoice': "When invoice is created",
+    }
 
     blink_api_url = fields.Char(
         string="Blink API Base URL",
@@ -129,6 +145,97 @@ class ResConfigSettings(models.TransientModel):
         config_parameter='blink_integration.log_retention_days',
         help="Number of days to keep Blink order logs. Set 0 to keep logs forever.",
     )
+
+    def _blink_stage_label(self, value):
+        return _(self._BLINK_STAGE_LABELS.get(value, value or "Not set"))
+
+    def _blink_stage_is_before(self, value, minimum):
+        return self._BLINK_STAGE_SEQUENCE.get(value, 0) < self._BLINK_STAGE_SEQUENCE.get(minimum, 0)
+
+    def _validate_blink_automation_settings(self):
+        for settings in self:
+            errors = []
+            creation_timing = settings.blink_sale_order_creation_timing or 'accepted'
+            confirm_timing = settings.blink_auto_confirm_timing or 'manual'
+            delivery_timing = settings.blink_delivery_validation_timing or 'never'
+            invoice_timing = settings.blink_invoice_timing or 'never'
+            payment_timing = settings.blink_payment_timing or 'never'
+
+            if settings.blink_log_retention_days < 0:
+                errors.append(_("Log Retention Days cannot be negative. Use 0 to keep logs forever."))
+
+            if confirm_timing != 'manual' and settings._blink_stage_is_before(confirm_timing, creation_timing):
+                errors.append(_(
+                    "Confirm Sale Order cannot be set to '%(confirm)s' when Create Sale Order is '%(create)s'. "
+                    "The sale order does not exist yet at that stage."
+                ) % {
+                    'confirm': settings._blink_stage_label(confirm_timing),
+                    'create': settings._blink_stage_label(creation_timing),
+                })
+
+            if confirm_timing == 'manual':
+                automatic_fields = [
+                    (delivery_timing, 'never', _("Validate Delivery")),
+                    (invoice_timing, 'never', _("Create Invoice")),
+                    (payment_timing, 'never', _("Register Payment")),
+                ]
+                for timing, allowed_value, label in automatic_fields:
+                    if timing != allowed_value:
+                        errors.append(_(
+                            "%(field)s must be 'Never' when Confirm Sale Order is 'Manual'. "
+                            "Odoo cannot safely automate documents for a quotation that may never be confirmed."
+                        ) % {'field': label})
+            else:
+                for timing, label in [
+                    (delivery_timing, _("Validate Delivery")),
+                    (invoice_timing, _("Create Invoice")),
+                ]:
+                    if timing != 'never' and settings._blink_stage_is_before(timing, confirm_timing):
+                        errors.append(_(
+                            "%(field)s cannot be set to '%(timing)s' because Confirm Sale Order is '%(confirm)s'. "
+                            "Documents can only be automated after the sale order is confirmed."
+                        ) % {
+                            'field': label,
+                            'timing': settings._blink_stage_label(timing),
+                            'confirm': settings._blink_stage_label(confirm_timing),
+                        })
+
+                if payment_timing == 'with_invoice':
+                    if invoice_timing == 'never':
+                        errors.append(_(
+                            "Register Payment cannot be 'When invoice is created' while Create Invoice is 'Never'."
+                        ))
+                elif payment_timing != 'never':
+                    if settings._blink_stage_is_before(payment_timing, confirm_timing):
+                        errors.append(_(
+                            "Register Payment cannot be set to '%(payment)s' because Confirm Sale Order is '%(confirm)s'. "
+                            "Payment registration requires a confirmed sale order."
+                        ) % {
+                            'payment': settings._blink_stage_label(payment_timing),
+                            'confirm': settings._blink_stage_label(confirm_timing),
+                        })
+                    if invoice_timing == 'never':
+                        errors.append(_(
+                            "Register Payment cannot be set to '%(payment)s' while Create Invoice is 'Never'. "
+                            "A payment needs an invoice to reconcile against."
+                        ) % {'payment': settings._blink_stage_label(payment_timing)})
+                    elif settings._blink_stage_is_before(payment_timing, invoice_timing):
+                        errors.append(_(
+                            "Register Payment cannot be set to '%(payment)s' when Create Invoice is '%(invoice)s'. "
+                            "The invoice does not exist yet at the payment stage."
+                        ) % {
+                            'payment': settings._blink_stage_label(payment_timing),
+                            'invoice': settings._blink_stage_label(invoice_timing),
+                        })
+
+            if errors:
+                raise ValidationError(_("Please fix the Blink automation settings:\n\n%s") % "\n".join(
+                    "- %s" % error for error in errors
+                ))
+
+    def set_values(self):
+        self._validate_blink_automation_settings()
+        return super().set_values()
 
     def action_cleanup_blink_logs(self):
         self.ensure_one()

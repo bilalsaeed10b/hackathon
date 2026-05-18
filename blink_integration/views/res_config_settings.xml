@@ -41,19 +41,22 @@
                     </block>
 
                     <block title="Order Automation" name="blink_order_automation_block">
+                        <div class="alert alert-info" role="alert">
+                            Automation runs in order: Received, Accepted, Dispatched, Delivered. A later step cannot be configured before the sale order exists, before it is confirmed, or before an invoice exists.
+                        </div>
                         <setting string="Create Sale Order" help="Received creates a quotation as soon as the order arrives. Accepted waits until Blink accepts the order before creating it in Odoo.">
                             <field name="blink_sale_order_creation_timing" widget="radio"/>
                         </setting>
-                        <setting string="Confirm Sale Order" help="Manual keeps Blink orders as quotations. Received or Accepted automatically confirms the quotation at that Blink stage.">
+                        <setting string="Confirm Sale Order" help="Manual keeps Blink orders as quotations. Received is only valid when sale orders are also created at Received. Accepted works with either creation option.">
                             <field name="blink_auto_confirm_timing" widget="radio"/>
                         </setting>
-                        <setting string="Validate Delivery" help="Choose which Blink status validates the delivery order in Odoo. Use Never when warehouse staff should validate deliveries manually.">
+                        <setting string="Validate Delivery" help="Choose which Blink status validates the delivery order in Odoo. This must be after the sale order is confirmed. Use Never when warehouse staff should validate deliveries manually.">
                             <field name="blink_delivery_validation_timing" widget="radio"/>
                         </setting>
-                        <setting string="Create Invoice" help="Choose which Blink status creates the customer invoice. Use Delivered if invoices should only appear after fulfillment is complete.">
+                        <setting string="Create Invoice" help="Choose which Blink status creates the customer invoice. This must be after the sale order is confirmed. Use Delivered if invoices should only appear after fulfillment is complete.">
                             <field name="blink_invoice_timing" widget="radio"/>
                         </setting>
-                        <setting string="Register Payment" help="Choose when Odoo should register payment on the Blink invoice. Cash/Bank/Card journals are selected from the Blink flags on accounting journals.">
+                        <setting string="Register Payment" help="Choose when Odoo should register payment on the Blink invoice. This must be after invoice creation, unless you choose When invoice is created. Cash/Bank/Card journals are selected from the Blink flags on accounting journals.">
                             <field name="blink_payment_timing" widget="radio"/>
                         </setting>
                     </block>
