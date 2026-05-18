@@ -8,7 +8,7 @@ class ProductTemplate(models.Model):
         string="Blink Product ID",
         copy=False,
         index=True,
-        help="Blink POS Mapping ID for this product. Use this when Blink settings map POS Mapping ID to the custom Blink Product ID field.",
+        help="Optional legacy Blink product identifier kept for older mappings and troubleshooting.",
     )
 
 

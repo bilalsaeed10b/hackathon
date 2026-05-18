@@ -19,6 +19,12 @@
         'views/account_payment.xml',
         'views/product_product.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'blink_integration/static/src/css/blink_backend.css',
+            'blink_integration/static/src/js/blink_backend.js',
+        ],
+    },
 
     
     'installable': True,

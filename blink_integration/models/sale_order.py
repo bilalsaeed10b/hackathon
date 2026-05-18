@@ -14,7 +14,7 @@ class SaleOrder(models.Model):
     )
     payment_method = fields.Selection(
         [('Cash','Cash'), ('Bank','Bank'), ('Online','Online'), ('Card','Card')],
-        string="Payment Method",
+        string="Blink Payment Method",
         help="Payment method received from Blink and used by Blink payment automation.",
     )
     order_type = fields.Selection(

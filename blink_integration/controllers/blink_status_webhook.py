@@ -6,14 +6,23 @@ from odoo.tools.float_utils import float_compare
 import json
 import logging
 
+from odoo.addons.blink_integration.models.blink_process_logging import (
+    bind_blink_order_log,
+    blink_order_log_capture,
+)
+
 _logger = logging.getLogger(__name__)
 
 class BlinkStatusWebhookController(http.Controller):
 
     # Legacy project-specific route disabled. Generic /blink-status route is defined below.
-    # @http.route('/blink-status', type='json', auth='public', csrf=False, methods=['POST'])
+    # @http.route('/blink-status', type='jsonrpc', auth='public', csrf=False, methods=['POST'])
     def blink_status_update(self, **kwargs):
         """Receive Blink order status update and process order accordingly"""
+        with blink_order_log_capture(request.env):
+            return self._blink_status_update_with_persistent_logs(**kwargs)
+
+    def _blink_status_update_with_persistent_logs(self, **kwargs):
         _logger.info("🔔 ========== BLINK STATUS WEBHOOK STARTED ==========")
         
         try:
@@ -56,6 +65,7 @@ class BlinkStatusWebhookController(http.Controller):
                 if not order_log:
                     _logger.warning(f"⚠️ No order log found for blink_order_id: {blink_order_id}")
                     return {"status": "error", "message": "Order not found in system"}
+                bind_blink_order_log(order_log)
                 
                 # Get branch_id from order log
                 if order_log.branch_id:
@@ -108,6 +118,7 @@ class BlinkStatusWebhookController(http.Controller):
             if not order_log:
                 _logger.error(f"❌ Order log not found for blink_order_id: {blink_order_id}")
                 return {"status": "error", "message": "Order log not found"}
+            bind_blink_order_log(order_log)
 
             _logger.info(f"✅ Order log found - ID: {order_log.id}, Order: {order_log.order_name}")
 
@@ -1307,9 +1318,13 @@ class BlinkGenericStatusWebhookController(http.Controller):
             sale_order = env['sale.order'].sudo().search([('blink_order_id', '=', blink_order_id)], limit=1)
         return sale_order
 
-    @http.route('/blink-status', type='json', auth='public', csrf=False, methods=['POST'])
+    @http.route('/blink-status', type='jsonrpc', auth='public', csrf=False, methods=['POST'])
     def blink_status_update(self, **kwargs):
         """Receive a Blink status webhook and update the generic Odoo order flow."""
+        with blink_order_log_capture(request.env):
+            return self._blink_status_update_with_persistent_logs(**kwargs)
+
+    def _blink_status_update_with_persistent_logs(self, **kwargs):
         _logger.info("Blink status webhook received.")
         admin_env = self._admin_env()
         service = admin_env['blink.tracker'].sudo()
@@ -1325,6 +1340,8 @@ class BlinkGenericStatusWebhookController(http.Controller):
                 return {"status": "error", "message": "Missing Blink order ID"}
 
             order_log = admin_env['blink.order.log'].sudo().search([('blink_id', '=', blink_order_id)], limit=1)
+            if order_log:
+                bind_blink_order_log(order_log)
             sale_order = self._find_sale_order(admin_env, order_log, blink_order_id)
 
             if status_code == 1 and not sale_order:

@@ -7,6 +7,11 @@ import json
 import logging
 import requests
 
+from odoo.addons.blink_integration.models.blink_process_logging import (
+    bind_blink_order_log,
+    blink_order_log_capture,
+)
+
 _logger = logging.getLogger(__name__)
 
 class BlinkCoIntegrationController(http.Controller):
@@ -45,6 +50,7 @@ class BlinkCoIntegrationController(http.Controller):
             'remarks': remarks,
             'fetched_type': 'webhook',
         })
+        bind_blink_order_log(order_log)
         request.env.cr.commit()
         return order_log
 
@@ -53,6 +59,7 @@ class BlinkCoIntegrationController(http.Controller):
             return
 
         order_log = order_log.sudo()
+        bind_blink_order_log(order_log)
         if company:
             order_log = order_log.with_company(company)
 
@@ -178,9 +185,13 @@ class BlinkCoIntegrationController(http.Controller):
         })
 
     # Legacy project-specific route disabled. Generic /new-orders route is defined below.
-    # @http.route('/new-orders', type='json', auth='public', csrf=False, methods=['POST'])
+    # @http.route('/new-orders', type='jsonrpc', auth='public', csrf=False, methods=['POST'])
     def new_order(self, **kwargs):
         """Receive Blink order webhook and log it in blink.order.log for company ID 2"""
+        with blink_order_log_capture(request.env):
+            return self._new_order_with_persistent_logs(**kwargs)
+
+    def _new_order_with_persistent_logs(self, **kwargs):
         _logger.info("🚀 ========== BLINK ORDER WEBHOOK STARTED ==========")
         admin_env = False
         company = False
@@ -855,9 +866,13 @@ class BlinkCoGenericIntegrationController(http.Controller):
         raw_data = request.httprequest.data.decode('utf-8')
         return json.loads(raw_data or '{}')
 
-    @http.route('/new-orders', type='json', auth='public', csrf=False, methods=['POST'])
+    @http.route('/new-orders', type='jsonrpc', auth='public', csrf=False, methods=['POST'])
     def new_order(self, **kwargs):
         """Receive a Blink order webhook and create a generic Odoo sale order."""
+        with blink_order_log_capture(request.env):
+            return self._new_order_with_persistent_logs(**kwargs)
+
+    def _new_order_with_persistent_logs(self, **kwargs):
         _logger.info("Blink new order webhook received.")
         admin_env = self._admin_env()
         service = admin_env['blink.tracker'].sudo()

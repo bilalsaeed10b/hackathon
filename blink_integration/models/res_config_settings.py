@@ -1,3 +1,5 @@
+import requests
+
 from odoo import _, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -39,33 +41,41 @@ class ResConfigSettings(models.TransientModel):
     )
     blink_product_mapping = fields.Selection(
         [
-            ('sku', 'Blink SKU to Odoo Internal Reference'),
-            ('barcode', 'Blink SKU to Odoo Barcode'),
-            ('blink_product_id', 'Blink POS Mapping ID'),
-            ('sku_then_pos', 'Try SKU first, then POS Mapping ID'),
-            ('pos_then_sku', 'Try POS Mapping ID first, then SKU'),
+            ('sku', 'SKU to Internal Ref'),
+            ('barcode', 'SKU to Barcode'),
+            ('blink_product_id', 'POS ID'),
         ],
         string="Product Mapping",
         default='sku',
         config_parameter='blink_integration.product_mapping',
         help="Choose which Blink identifier is used to match incoming order lines to Odoo products.",
     )
+    blink_product_mapping_sequence = fields.Selection(
+        [
+            ('primary_only', 'Primary only'),
+            ('sku_then_pos', 'SKU then POS ID'),
+            ('pos_then_sku', 'POS ID then SKU'),
+        ],
+        string="Fallback Sequence",
+        default='primary_only',
+        config_parameter='blink_integration.product_mapping_sequence',
+        help="Optional fallback order if the primary product mapping does not find a product.",
+    )
     blink_pos_mapping_target_field = fields.Selection(
         [
-            ('blink_product_id', 'Blink Product ID field'),
             ('default_code', 'Internal Reference'),
             ('barcode', 'Barcode'),
         ],
         string="POS Mapping ID Target",
-        default='blink_product_id',
+        default='default_code',
         config_parameter='blink_integration.pos_mapping_target_field',
         help="Odoo product field searched when the selected strategy uses Blink POS Mapping ID.",
     )
     blink_product_duplicate_policy = fields.Selection(
         [
-            ('newest', 'Use newest matching product'),
-            ('oldest', 'Use oldest matching product'),
-            ('error', 'Stop and show an error'),
+            ('newest', 'Newest product'),
+            ('oldest', 'Oldest product'),
+            ('error', 'Show error'),
         ],
         string="Duplicate Product Matches",
         default='newest',
@@ -309,6 +319,100 @@ class ResConfigSettings(models.TransientModel):
                 raise ValidationError(_("Please fix the Blink automation settings:\n\n%s") % "\n".join(
                     "- %s" % error for error in errors
                 ))
+
+    def get_values(self):
+        values = super().get_values()
+        product_mapping = values.get('blink_product_mapping')
+        if product_mapping == 'sku_then_pos':
+            values['blink_product_mapping'] = 'sku'
+            values['blink_product_mapping_sequence'] = 'sku_then_pos'
+        elif product_mapping == 'pos_then_sku':
+            values['blink_product_mapping'] = 'blink_product_id'
+            values['blink_product_mapping_sequence'] = 'pos_then_sku'
+        elif product_mapping not in ('sku', 'barcode', 'blink_product_id'):
+            values['blink_product_mapping'] = 'sku'
+        if values.get('blink_product_mapping_sequence') not in ('primary_only', 'sku_then_pos', 'pos_then_sku'):
+            values['blink_product_mapping_sequence'] = 'primary_only'
+        if values.get('blink_pos_mapping_target_field') not in ('default_code', 'barcode'):
+            values['blink_pos_mapping_target_field'] = 'default_code'
+        return values
+
+    def _blink_connection_notification(self, message, notification_type='success', sticky=False):
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Blink Connection'),
+                'message': message,
+                'type': notification_type,
+                'sticky': sticky,
+            },
+        }
+
+    def action_check_blink_connection(self):
+        self.ensure_one()
+        api_url = (self.blink_api_url or '').strip().rstrip('/')
+        username = (self.blink_api_username or '').strip()
+        password = (self.blink_api_password or '').strip()
+        if not api_url or not username or not password:
+            return self._blink_connection_notification(
+                _("Please provide Blink API URL, username, and password before checking the connection."),
+                notification_type='warning',
+                sticky=True,
+            )
+
+        login_url = "%s/interface/v1/login" % api_url
+        payload = {
+            'username': username,
+            'email': username,
+            'password': password,
+        }
+        headers = {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Odoo/19.0 (BlinkIntegration)',
+        }
+        try:
+            response = requests.post(login_url, json=payload, headers=headers, timeout=20)
+            if response.status_code != 200:
+                form_headers = dict(headers, **{'Content-Type': 'application/x-www-form-urlencoded'})
+                response = requests.post(login_url, data=payload, headers=form_headers, timeout=20)
+        except requests.exceptions.RequestException as error:
+            return self._blink_connection_notification(
+                _("Blink connection failed: %s") % error,
+                notification_type='warning',
+                sticky=True,
+            )
+
+        if response.status_code != 200:
+            return self._blink_connection_notification(
+                _("Blink login failed (HTTP %(status)s): %(response)s") % {
+                    'status': response.status_code,
+                    'response': response.text[:300],
+                },
+                notification_type='warning',
+                sticky=True,
+            )
+
+        try:
+            body = response.json()
+        except ValueError:
+            return self._blink_connection_notification(
+                _("Blink responded, but the response was not valid JSON."),
+                notification_type='warning',
+                sticky=True,
+            )
+
+        if not body.get('access_token'):
+            return self._blink_connection_notification(
+                _("Blink responded, but no access token was returned. Please verify the credentials."),
+                notification_type='warning',
+                sticky=True,
+            )
+
+        return self._blink_connection_notification(
+            _("Connection successful. Blink login returned a valid access token."),
+            notification_type='success',
+        )
 
     def set_values(self):
         self._validate_blink_automation_settings()

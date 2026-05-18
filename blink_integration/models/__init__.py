@@ -1,3 +1,4 @@
+from . import blink_process_logging
 from . import blink_tracker
 from . import sale_order
 from . import account_payment
