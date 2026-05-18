@@ -38,6 +38,42 @@
                             <field name="blink_return_location_id"/>
                         </setting>
                     </block>
+                    <block title="Order Flow" name="blink_order_flow_block">
+                        <setting string="Create Sale Order" help="Control whether orders are created immediately or only after Blink accepts them.">
+                            <field name="blink_sale_order_creation_timing" widget="radio"/>
+                        </setting>
+                        <setting string="Confirm Sale Order" help="Choose when Blink sale orders should be confirmed. Select Manual to leave them as quotations.">
+                            <field name="blink_auto_confirm_timing" widget="radio"/>
+                        </setting>
+                        <setting string="Cancellation Status Sync" help="When cancelling from Odoo, send the cancellation status back to Blink.">
+                            <field name="blink_sync_cancel_status"/>
+                        </setting>
+                    </block>
+                    <block title="Document Automation" name="blink_document_automation_block">
+                        <setting string="Validate Delivery" help="Choose the Blink status that should validate the delivery order.">
+                            <field name="blink_delivery_validation_timing" widget="radio"/>
+                        </setting>
+                        <setting string="Create Invoice" help="Choose when customer invoices should be created for Blink orders.">
+                            <field name="blink_invoice_timing" widget="radio"/>
+                        </setting>
+                        <setting string="Register Payment" help="Choose if and when Odoo should register a payment against the Blink invoice.">
+                            <field name="blink_payment_timing" widget="radio"/>
+                        </setting>
+                    </block>
+                    <block title="Maintenance" name="blink_maintenance_block">
+                        <setting string="Auto-create Service Products" help="Automatically create generic delivery and discount service products if none are configured.">
+                            <field name="blink_auto_create_service_products"/>
+                        </setting>
+                        <setting string="Log Retention" help="Set 0 to keep logs forever. Use cleanup to remove logs older than the configured days.">
+                            <div class="content-group">
+                                <div class="row mt16">
+                                    <label for="blink_log_retention_days" class="col-lg-3 o_light_label"/>
+                                    <field name="blink_log_retention_days"/>
+                                </div>
+                                <button name="action_cleanup_blink_logs" type="object" string="Clean Up Old Logs" class="btn-secondary mt8"/>
+                            </div>
+                        </setting>
+                    </block>
                 </app>
             </xpath>
         </field>

@@ -898,21 +898,24 @@ class BlinkCoGenericIntegrationController(http.Controller):
                     "order_name": existing_order.name,
                 }
 
-            if service._blink_status_code(data.get('status')) != 1:
+            status_code = service._blink_status_code(data.get('status'))
+            if not service._should_create_sale_order(data, 'received'):
                 service._update_order_log(
                     order_log,
                     'partial',
-                    'Order logged. Sale Order will be created when Blink sends accepted status.',
+                    'Order logged. Sale Order creation is configured for accepted status.',
                     payment_method=service._normalize_payment_method(data.get('payment_method')),
                     order_type=service._normalize_order_type(data.get('type') or data.get('delivery_type')),
                 )
-                return {"status": "success", "message": "Order logged; awaiting accepted status"}
+                return {"status": "success", "message": "Order logged; awaiting configured creation timing"}
+
+            event = 'accepted' if status_code == 1 and service._sale_order_creation_timing() == 'accepted' else 'received'
 
             sale_order, missing_products, sales_channel = service._create_sale_order_from_blink(
                 data,
                 tracker=tracker,
                 company=admin_env.company,
-                confirm=True,
+                confirm=service._should_confirm_sale_order(event),
             )
             if not sale_order:
                 service._update_order_log(
@@ -924,6 +927,12 @@ class BlinkCoGenericIntegrationController(http.Controller):
                     order_type=service._normalize_order_type(data.get('type') or data.get('delivery_type')),
                 )
                 return {"status": "error", "message": "Products not found in Odoo", "missing_products": missing_products}
+
+            service._run_document_automation(sale_order, event)
+            if event != 'accepted' and status_code == 1:
+                if service._should_confirm_sale_order('accepted') and sale_order.state not in ('sale', 'done'):
+                    sale_order.action_confirm()
+                service._run_document_automation(sale_order, 'accepted')
 
             log_status = 'partial' if missing_products else 'success'
             remarks = 'Sale Order created: %s' % sale_order.name

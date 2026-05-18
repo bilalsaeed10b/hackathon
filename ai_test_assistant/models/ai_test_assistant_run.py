@@ -13,6 +13,22 @@ _logger = logging.getLogger(__name__)
 DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
 
+BLOCKED_COMMAND_MODELS = (
+    'ai.test.assistant.run',
+    'ai.test.assistant.record.ref',
+    'ai.test.assistant.command.log',
+    'ir.',
+    'res.users',
+    'res.groups',
+)
+
+SAFE_MODEL_METHODS = {
+    'sale.order': {'action_confirm'},
+    'purchase.order': {'button_confirm'},
+    'mrp.production': {'action_confirm', 'button_mark_done', 'action_cancel'},
+    'stock.picking': {'action_confirm', 'button_validate'},
+}
+
 OPEN_MODEL_ACTIONS = {
     'sale.order': {'name': 'Sales Orders', 'view_mode': 'list,form', 'search_fields': ('name', 'client_order_ref')},
     'purchase.order': {'name': 'Purchase Orders', 'view_mode': 'list,form', 'search_fields': ('name', 'partner_ref')},
@@ -55,6 +71,7 @@ class AiTestAssistantRun(models.Model):
     ], default='draft', readonly=True, copy=False)
     scenario_type = fields.Selection([
         ('unknown', 'Unknown'),
+        ('generic', 'Generic Commands'),
         ('sales', 'Sales'),
         ('manufacturing', 'Manufacturing'),
     ], default='unknown', readonly=True, copy=False)
@@ -214,11 +231,23 @@ class AiTestAssistantRun(models.Model):
         local_navigation_plan = self._build_local_navigation_plan(prompt)
         if local_navigation_plan:
             return local_navigation_plan
+        if self._is_ai_enabled():
+            try:
+                return self._build_gemini_plan(prompt)
+            except UserError:
+                local_sales_plan = self._build_local_sales_plan(prompt)
+                if local_sales_plan:
+                    self._log_command(
+                        'fallback',
+                        _('Gemini was unavailable, using local sale-order creation fallback.'),
+                        payload=local_sales_plan,
+                        status='info',
+                    )
+                    return local_sales_plan
+                raise
         local_sales_plan = self._build_local_sales_plan(prompt)
         if local_sales_plan:
             return local_sales_plan
-        if self._is_ai_enabled():
-            return self._build_gemini_plan(prompt)
         local_plan = self._build_plan(prompt)
         local_plan['intent'] = 'run_manufacturing_test'
         local_plan['planner'] = 'local'
@@ -239,6 +268,10 @@ class AiTestAssistantRun(models.Model):
                 'summary': result['summary'],
                 'client_action': result['client_action'],
             }
+
+        if intent == 'execute_odoo_commands':
+            plan['scenario_type'] = 'generic'
+            return self._run_odoo_commands_plan(plan, steps)
 
         if intent == 'open_model':
             record_query = plan.get('record_query') or plan.get('record_name')
@@ -337,15 +370,21 @@ class AiTestAssistantRun(models.Model):
             '- chat: answer the user briefly.\n'
             '- open_model: open one allowed Odoo model list/form. Allowed models: %(models)s.\n'
             '- open_record: open one specific existing allowed Odoo record by name/number. Use record_query for the exact name/number the user provided.\n'
-            '- create_sale_order: create a draft sale order/quotation with a customer, one product, and one order line. Use order_name only when the user gives a name/reference/number.\n'
+            '- execute_odoo_commands: execute a safe sequence of ORM commands for creating/searching/updating/testing normal business records.\n'
             '- run_manufacturing_test: create a safe test manufacturing order, confirm it, and verify stock moves and work orders.\n'
             '- unsupported: explain why no safe action exists yet.\n'
             'For "open sale order", choose open_model with model sale.order.\n'
             'For "open sale order S00025" or "open s00025", choose open_record with model sale.order and record_query S00025.\n'
-            'For "create a sale order", choose create_sale_order. Do not confirm it unless the user explicitly says confirm.\n'
+            'For "create a sale order", choose execute_odoo_commands. Do not confirm it unless the user explicitly says confirm.\n'
+            'If the user omits details for a test/demo record, do not ask follow-up questions. Use safe defaults: customer_name "AI Test Customer", product_name "AI Test Sale Product", quantity 1, price_unit 100.\n'
+            'Supported command actions are: search, create, find_or_create, write, call_method, assert_exists, assert_field, open.\n'
+            'Use ref to name command results, e.g. "customer", "product", "order". Reference previous records with "$customer.id".\n'
+            'For one2many create lines, pass a list of objects and the executor will convert them to Odoo commands.\n'
+            'For Odoo 19 sale.order.line use product_uom_id, product_uom_qty, product_id, price_unit, name.\n'
+            'Example sale order command plan: find_or_create res.partner as customer, find_or_create product.product as product, create sale.order as order with partner_id "$customer.id" and order_line [{"product_id":"$product.id","name":"AI Test Sale Product","product_uom_qty":1,"price_unit":100}], assert_exists target "order", open target "order".\n'
             'For manufacturing/MO/production-order test creation, choose run_manufacturing_test.\n'
             'If the user asks to delete, post payments, send emails, run Python, run SQL, or perform irreversible actions, choose unsupported.\n'
-            'Return JSON only with these keys: intent, response, model, record_query, order_name, customer_name, product_name, quantity, price_unit, confirm_order, complete_order.'
+            'Return JSON only with these keys: intent, response, model, record_query, commands, order_name, customer_name, product_name, quantity, price_unit, confirm_order, complete_order.'
         ) % {'models': allowed_models}
 
         try:
@@ -446,11 +485,33 @@ class AiTestAssistantRun(models.Model):
             'properties': {
                 'intent': {
                     'type': 'string',
-                    'enum': ['chat', 'open_model', 'open_record', 'create_sale_order', 'run_manufacturing_test', 'unsupported'],
+                    'enum': ['chat', 'open_model', 'open_record', 'execute_odoo_commands', 'create_sale_order', 'run_manufacturing_test', 'unsupported'],
                 },
                 'response': {'type': 'string'},
                 'model': {'type': 'string'},
                 'record_query': {'type': 'string'},
+                'commands': {
+                    'type': 'array',
+                    'items': {
+                        'type': 'object',
+                        'properties': {
+                            'action': {'type': 'string'},
+                            'ref': {'type': 'string'},
+                            'model': {'type': 'string'},
+                            'domain': {'type': 'array'},
+                            'values': {'type': 'object'},
+                            'limit': {'type': 'number'},
+                            'method': {'type': 'string'},
+                            'args': {'type': 'array'},
+                            'kwargs': {'type': 'object'},
+                            'target': {'type': 'string'},
+                            'field': {'type': 'string'},
+                            'operator': {'type': 'string'},
+                            'expected': {'type': 'string'},
+                            'message': {'type': 'string'},
+                        },
+                    },
+                },
                 'order_name': {'type': 'string'},
                 'customer_name': {'type': 'string'},
                 'product_name': {'type': 'string'},
@@ -487,10 +548,11 @@ class AiTestAssistantRun(models.Model):
         normalized = {
             'intent': intent,
             'planner': 'gemini',
-            'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'sales' if intent == 'create_sale_order' else 'unknown',
+            'scenario_type': 'manufacturing' if intent == 'run_manufacturing_test' else 'sales' if intent == 'create_sale_order' else 'generic' if intent == 'execute_odoo_commands' else 'unknown',
             'response': plan.get('response') or '',
             'model': plan.get('model') or '',
             'record_query': plan.get('record_query') or plan.get('record_name') or '',
+            'commands': plan.get('commands') or [],
             'order_name': plan.get('order_name') or self._extract_order_name(prompt),
             'customer_name': plan.get('customer_name') or self._extract_customer_name(prompt),
             'product_name': plan.get('product_name') or self._extract_product_name(prompt),
@@ -768,6 +830,328 @@ class AiTestAssistantRun(models.Model):
         for condition in conditions[1:]:
             domain = ['|'] + domain + [condition]
         return domain
+
+    def _run_odoo_commands_plan(self, plan, steps):
+        commands = plan.get('commands') or []
+        if not isinstance(commands, list) or not commands:
+            raise UserError(_('Gemini did not provide any Odoo commands to execute.'))
+
+        refs = {}
+        last_action = False
+        for index, command in enumerate(commands, start=1):
+            if not isinstance(command, dict):
+                raise UserError(_('Command %s is not a valid object.') % index)
+            result = self._execute_odoo_command(command, refs, steps, index)
+            if result.get('client_action'):
+                last_action = result['client_action']
+
+        summary = plan.get('response') or _('Executed %s Odoo commands.') % len(commands)
+        return {
+            'summary': summary,
+            'client_action': last_action,
+        }
+
+    def _execute_odoo_command(self, command, refs, steps, index):
+        action = (command.get('action') or '').strip()
+        if action not in {
+            'search', 'create', 'find_or_create', 'write', 'call_method',
+            'assert_exists', 'assert_field', 'open',
+        }:
+            raise UserError(_('Command %(index)s uses unsupported action "%(action)s".') % {
+                'index': index,
+                'action': action,
+            })
+
+        self._log_command('odoo_command', _('Executing command %s: %s') % (index, action), payload=command)
+
+        if action == 'open':
+            record = self._records_from_command_target(command, refs)
+            if not record:
+                raise UserError(_('Command %s could not open anything because no record was found.') % index)
+            record = record[0]
+            client_action = self._build_record_form_action(record)
+            steps.append({
+                'status': 'passed',
+                'message': _('Opened %(model)s %(record)s') % {
+                    'model': record._name,
+                    'record': record.display_name,
+                },
+            })
+            self._log_command('odoo_command_result', _('Opened record'), result={
+                'command': index,
+                'model': record._name,
+                'res_id': record.id,
+                'display_name': record.display_name,
+            })
+            return {'client_action': client_action}
+
+        model_name = command.get('model') or self._model_from_command_target(command, refs)
+        model = self._get_command_model(model_name)
+        ref = command.get('ref') or ''
+
+        if action == 'search':
+            records = model.search(self._resolve_domain(command.get('domain') or [], refs), limit=int(command.get('limit') or 1))
+            if ref:
+                refs[ref] = records
+            steps.append({
+                'status': 'passed',
+                'message': _('Search %(model)s found %(count)s record(s).') % {
+                    'model': model_name,
+                    'count': len(records),
+                },
+            })
+            self._log_command('odoo_command_result', _('Search completed'), result={
+                'command': index,
+                'model': model_name,
+                'ids': records.ids,
+                'count': len(records),
+            })
+            return {}
+
+        if action == 'find_or_create':
+            domain = self._resolve_domain(command.get('domain') or [], refs)
+            records = model.search(domain, limit=1)
+            created = False
+            if not records:
+                values = self._prepare_command_values(model, command.get('values') or {}, refs)
+                records = model.with_company(self.company_id).create(values)
+                created = True
+                self._track_record(records, 'created')
+            if ref:
+                refs[ref] = records
+            steps.append({
+                'status': 'created' if created else 'passed',
+                'message': _('%(status)s %(model)s %(record)s') % {
+                    'status': _('Created') if created else _('Using existing'),
+                    'model': model_name,
+                    'record': records.display_name,
+                },
+            })
+            self._log_command('odoo_command_result', _('Find or create completed'), result={
+                'command': index,
+                'model': model_name,
+                'created': created,
+                'res_id': records.id,
+                'display_name': records.display_name,
+            })
+            return {}
+
+        if action == 'create':
+            values = self._prepare_command_values(model, command.get('values') or {}, refs)
+            record = model.with_company(self.company_id).create(values)
+            if ref:
+                refs[ref] = record
+            self._track_record(record, 'created')
+            steps.append({
+                'status': 'created',
+                'message': _('Created %(model)s %(record)s') % {
+                    'model': model_name,
+                    'record': record.display_name,
+                },
+            })
+            self._log_command('odoo_command_result', _('Create completed'), result={
+                'command': index,
+                'model': model_name,
+                'res_id': record.id,
+                'display_name': record.display_name,
+            })
+            return {}
+
+        records = self._records_from_command_target(command, refs, model=model)
+        if action == 'write':
+            if not records:
+                raise UserError(_('Command %s write target did not match any records.') % index)
+            values = self._prepare_command_values(records, command.get('values') or {}, refs)
+            records.write(values)
+            steps.append({
+                'status': 'passed',
+                'message': _('Updated %(count)s %(model)s record(s).') % {
+                    'count': len(records),
+                    'model': records._name,
+                },
+            })
+            self._log_command('odoo_command_result', _('Write completed'), result={
+                'command': index,
+                'model': records._name,
+                'ids': records.ids,
+            })
+            return {}
+
+        if action == 'call_method':
+            method = command.get('method') or ''
+            self._check_safe_method(records._name, method)
+            if not records:
+                raise UserError(_('Command %s method target did not match any records.') % index)
+            args = self._resolve_command_value(command.get('args') or [], refs)
+            kwargs = self._resolve_command_value(command.get('kwargs') or {}, refs)
+            method_result = getattr(records, method)(*(args or []), **(kwargs or {}))
+            steps.append({
+                'status': 'passed',
+                'message': _('Called %(method)s on %(model)s.') % {
+                    'method': method,
+                    'model': records._name,
+                },
+            })
+            self._log_command('odoo_command_result', _('Method call completed'), result={
+                'command': index,
+                'model': records._name,
+                'ids': records.ids,
+                'method': method,
+                'result': method_result if isinstance(method_result, (str, int, float, bool, dict, list)) else str(method_result),
+            })
+            return {'client_action': method_result if isinstance(method_result, dict) else False}
+
+        if action == 'assert_exists':
+            if not records:
+                raise UserError(command.get('message') or _('Expected record was not found.'))
+            steps.append({
+                'status': 'passed',
+                'message': command.get('message') or _('Record exists.'),
+            })
+            return {}
+
+        if action == 'assert_field':
+            if not records:
+                raise UserError(_('Command %s assertion target did not match any records.') % index)
+            field_name = command.get('field')
+            if field_name not in records._fields:
+                raise UserError(_('Field %(field)s does not exist on %(model)s.') % {
+                    'field': field_name,
+                    'model': records._name,
+                })
+            actual = records[0][field_name]
+            expected = self._resolve_command_value(command.get('expected'), refs)
+            operator = command.get('operator') or '='
+            if not self._compare_command_values(actual, operator, expected):
+                raise UserError(command.get('message') or _('Assertion failed for %s.') % field_name)
+            steps.append({
+                'status': 'passed',
+                'message': command.get('message') or _('Assertion passed for %s.') % field_name,
+            })
+            return {}
+
+        return {}
+
+    def _get_command_model(self, model_name):
+        if not model_name:
+            raise UserError(_('Command is missing a model.'))
+        if model_name.startswith(BLOCKED_COMMAND_MODELS) or model_name in BLOCKED_COMMAND_MODELS:
+            raise UserError(_('The model %s is blocked for AI command execution.') % model_name)
+        if model_name not in self.env.registry.models:
+            raise UserError(_('The model %s is not installed in this database.') % model_name)
+        return self.env[model_name].with_context(active_test=False)
+
+    def _model_from_command_target(self, command, refs):
+        target = command.get('target') or command.get('ref')
+        if target and target in refs:
+            return refs[target]._name
+        return command.get('model')
+
+    def _records_from_command_target(self, command, refs, model=False):
+        target = command.get('target') or command.get('ref')
+        if target and target in refs:
+            return refs[target]
+        model = model or self._get_command_model(command.get('model'))
+        if command.get('res_id'):
+            return model.browse(int(command['res_id'])).exists()
+        domain = self._resolve_domain(command.get('domain') or [], refs)
+        if domain:
+            return model.search(domain, limit=int(command.get('limit') or 1))
+        return model.browse()
+
+    def _prepare_command_values(self, record_or_model, values, refs):
+        if not isinstance(values, dict):
+            raise UserError(_('Command values must be an object.'))
+        model = record_or_model
+        prepared = {}
+        for field_name, value in values.items():
+            field_name = self._normalize_field_name(model, field_name)
+            if field_name not in model._fields:
+                continue
+            field = model._fields[field_name]
+            resolved = self._resolve_command_value(value, refs)
+            if field.type in ('one2many', 'many2many') and isinstance(resolved, list):
+                comodel = self.env[field.comodel_name]
+                prepared[field_name] = [
+                    (0, 0, self._prepare_command_values(comodel, line, refs))
+                    if isinstance(line, dict) else line
+                    for line in resolved
+                ]
+            elif field.type == 'many2one' and hasattr(resolved, 'id'):
+                prepared[field_name] = resolved.id
+            else:
+                prepared[field_name] = resolved
+        return prepared
+
+    def _normalize_field_name(self, model, field_name):
+        if model._name == 'sale.order.line' and field_name == 'product_uom' and 'product_uom_id' in model._fields:
+            return 'product_uom_id'
+        return field_name
+
+    def _resolve_domain(self, domain, refs):
+        return self._resolve_command_value(domain, refs)
+
+    def _resolve_command_value(self, value, refs):
+        if isinstance(value, str):
+            if value.startswith('$'):
+                return self._resolve_ref_token(value[1:], refs)
+            return value
+        if isinstance(value, list):
+            return [self._resolve_command_value(item, refs) for item in value]
+        if isinstance(value, dict):
+            if 'ref' in value:
+                record = refs.get(value['ref'])
+                if not record:
+                    raise UserError(_('Unknown command ref: %s') % value['ref'])
+                if value.get('field'):
+                    return record[0][value['field']]
+                return record.id if len(record) == 1 else record.ids
+            return {
+                key: self._resolve_command_value(item, refs)
+                for key, item in value.items()
+            }
+        return value
+
+    def _resolve_ref_token(self, token, refs):
+        parts = token.split('.', 1)
+        ref_name = parts[0]
+        record = refs.get(ref_name)
+        if not record:
+            raise UserError(_('Unknown command ref: %s') % ref_name)
+        if len(parts) == 1:
+            return record
+        field_name = parts[1]
+        if field_name == 'id':
+            return record.id if len(record) == 1 else record.ids
+        return record[0][field_name]
+
+    def _check_safe_method(self, model_name, method):
+        if method not in SAFE_MODEL_METHODS.get(model_name, set()):
+            raise UserError(_('Method %(method)s on %(model)s is not allowlisted for AI command execution.') % {
+                'method': method,
+                'model': model_name,
+            })
+
+    def _compare_command_values(self, actual, operator, expected):
+        if hasattr(actual, 'id'):
+            actual = actual.id
+        if operator in ('=', '=='):
+            return actual == expected
+        if operator == '!=':
+            return actual != expected
+        if operator == 'in':
+            return actual in expected
+        if operator == 'not in':
+            return actual not in expected
+        if operator == '>':
+            return actual > expected
+        if operator == '>=':
+            return actual >= expected
+        if operator == '<':
+            return actual < expected
+        if operator == '<=':
+            return actual <= expected
+        raise UserError(_('Unsupported assertion operator: %s') % operator)
 
     def _build_plan(self, prompt):
         text = (prompt or '').lower()

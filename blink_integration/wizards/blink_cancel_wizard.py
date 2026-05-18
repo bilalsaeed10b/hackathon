@@ -16,7 +16,8 @@ class BlinkCancelWizard(models.TransientModel):
         sale_order = self.order_id
 
         service = self.env['blink.tracker'].sudo()
-        service.action_sync_blink_order_status(sale_order, 4, self.remarks)
+        if service._get_config_bool('blink_integration.sync_cancel_status', default=True):
+            service.action_sync_blink_order_status(sale_order, 4, self.remarks)
         service._return_deliveries(sale_order)
         sale_order.action_cancel()
 

@@ -120,6 +120,65 @@ class BlinkTracker(models.Model):
         )
         return mapping if mapping in ('sku', 'barcode', 'blink_product_id') else 'sku'
 
+    def _get_config_selection(self, parameter, default, allowed_values):
+        value = self.env['ir.config_parameter'].sudo().get_param(parameter, default=default)
+        return value if value in allowed_values else default
+
+    def _get_config_bool(self, parameter, default=False):
+        value = self.env['ir.config_parameter'].sudo().get_param(parameter, default=str(default))
+        if isinstance(value, bool):
+            return value
+        return str(value).lower() in ('1', 'true', 'yes', 'on')
+
+    def _sale_order_creation_timing(self):
+        return self._get_config_selection(
+            'blink_integration.sale_order_creation_timing',
+            'accepted',
+            ('received', 'accepted'),
+        )
+
+    def _auto_confirm_timing(self):
+        return self._get_config_selection(
+            'blink_integration.auto_confirm_timing',
+            'accepted',
+            ('manual', 'received', 'accepted'),
+        )
+
+    def _delivery_validation_timing(self):
+        return self._get_config_selection(
+            'blink_integration.delivery_validation_timing',
+            'dispatched',
+            ('never', 'accepted', 'dispatched', 'delivered'),
+        )
+
+    def _invoice_timing(self):
+        return self._get_config_selection(
+            'blink_integration.invoice_timing',
+            'delivered',
+            ('never', 'accepted', 'dispatched', 'delivered'),
+        )
+
+    def _payment_timing(self):
+        return self._get_config_selection(
+            'blink_integration.payment_timing',
+            'delivered',
+            ('never', 'with_invoice', 'accepted', 'dispatched', 'delivered'),
+        )
+
+    def _auto_create_service_products(self):
+        return self._get_config_bool('blink_integration.auto_create_service_products', default=True)
+
+    def _should_create_sale_order(self, data, event):
+        timing = self._sale_order_creation_timing()
+        status_code = self._blink_status_code(data.get('status'))
+        if timing == 'received':
+            return event == 'received'
+        return event == 'accepted' or status_code == 1
+
+    def _should_confirm_sale_order(self, event):
+        timing = self._auto_confirm_timing()
+        return timing != 'manual' and timing == event
+
     def _blink_order_id(self, data):
         return str(
             data.get('blink_order_id')
@@ -375,31 +434,37 @@ class BlinkTracker(models.Model):
 
         delivery_charges = self._coerce_float(data.get('delivery_charges'))
         if delivery_charges:
-            delivery_product = self._get_config_record(
-                'product.product', 'blink_integration.delivery_product_id'
-            ) or self._get_or_create_service_product('BLINK_DELIVERY', _('Blink Delivery Charges'))
-            order_lines.append((0, 0, {
-                'product_id': delivery_product.id,
-                'product_uom_qty': 1,
-                'qty_delivered': 1,
-                'price_unit': delivery_charges,
-                'product_uom': delivery_product.uom_id.id,
-                'name': delivery_product.display_name,
-            }))
+            delivery_product = self._get_config_record('product.product', 'blink_integration.delivery_product_id')
+            if not delivery_product and self._auto_create_service_products():
+                delivery_product = self._get_or_create_service_product('BLINK_DELIVERY', _('Blink Delivery Charges'))
+            if delivery_product:
+                order_lines.append((0, 0, {
+                    'product_id': delivery_product.id,
+                    'product_uom_qty': 1,
+                    'qty_delivered': 1,
+                    'price_unit': delivery_charges,
+                    'product_uom': delivery_product.uom_id.id,
+                    'name': delivery_product.display_name,
+                }))
+            else:
+                missing_products.append(_('Delivery Charges Product'))
 
         promo_discount = self._coerce_float(data.get('promo_discount'))
         if promo_discount:
             promo_code = data.get('promo_code') or _('Blink Discount')
-            discount_product = self._get_config_record(
-                'product.product', 'blink_integration.discount_product_id'
-            ) or self._get_or_create_service_product('BLINK_DISCOUNT', _('Blink Discount'))
-            order_lines.append((0, 0, {
-                'product_id': discount_product.id,
-                'product_uom_qty': 1,
-                'price_unit': -abs(promo_discount),
-                'product_uom': discount_product.uom_id.id,
-                'name': _('Discount: %s') % promo_code,
-            }))
+            discount_product = self._get_config_record('product.product', 'blink_integration.discount_product_id')
+            if not discount_product and self._auto_create_service_products():
+                discount_product = self._get_or_create_service_product('BLINK_DISCOUNT', _('Blink Discount'))
+            if discount_product:
+                order_lines.append((0, 0, {
+                    'product_id': discount_product.id,
+                    'product_uom_qty': 1,
+                    'price_unit': -abs(promo_discount),
+                    'product_uom': discount_product.uom_id.id,
+                    'name': _('Discount: %s') % promo_code,
+                }))
+            else:
+                missing_products.append(_('Discount Product'))
 
         return order_lines, missing_products
 
@@ -454,7 +519,7 @@ class BlinkTracker(models.Model):
         if not sale_order.name.startswith('Blink_'):
             sale_order.name = "Blink_%s" % sale_order.name
 
-        if confirm and sale_order.state not in ('sale', 'done') and self._blink_status_code(data.get('status')) == 1:
+        if confirm and sale_order.state not in ('sale', 'done'):
             sale_order.action_confirm()
 
         return sale_order, missing_products, sales_channel
@@ -542,12 +607,32 @@ class BlinkTracker(models.Model):
                     continue
                 try:
                     order_data = tracker._fetch_blink_order_detail(headers, blink_order_id)
-                    sale_order, missing, sales_channel = tracker._create_sale_order_from_blink(order_data, tracker=tracker)
+                    status_code = tracker._blink_status_code(order_data.get('status'))
+                    event = 'accepted' if status_code == 1 else 'received'
+                    if not tracker._should_create_sale_order(order_data, event):
+                        tracker._update_or_create_order_log(blink_order_id, {
+                            'tracker_id': tracker.id,
+                            'status': 'partial',
+                            'remarks': _("Fetched from Blink. Sale Order creation skipped by configuration."),
+                            'payment_method': tracker._normalize_payment_method(order_data.get('payment_method')),
+                            'order_type': tracker._normalize_order_type(order_data.get('type') or order_data.get('delivery_type')),
+                            'response': json.dumps(order_data),
+                        }, data=order_data)
+                        processed += 1
+                        continue
+
+                    sale_order, missing, sales_channel = tracker._create_sale_order_from_blink(
+                        order_data,
+                        tracker=tracker,
+                        confirm=tracker._should_confirm_sale_order(event),
+                    )
                     status = 'partial' if missing else 'success'
                     remarks = _("Fetched from Blink. Missing products: %s") % ', '.join(missing) if missing else _("Fetched from Blink.")
                     if not sale_order:
                         status = 'failed'
                         remarks = _("No matching Odoo products found.")
+                    else:
+                        tracker._run_document_automation(sale_order, event)
                     tracker._update_or_create_order_log(blink_order_id, {
                         'tracker_id': tracker.id,
                         'order_id': str(sale_order.id) if sale_order else '',
@@ -623,13 +708,16 @@ class BlinkTracker(models.Model):
             ('company_id', '=', company.id),
         ], limit=1)
 
-    def _create_invoice_and_payment(self, sale_order):
+    def _ensure_invoice(self, sale_order):
         invoice = sale_order.invoice_ids.filtered(lambda move: move.state != 'cancel')[:1]
         if not invoice:
             invoice = sale_order._create_invoices()[:1]
         if invoice and invoice.state != 'posted':
             invoice.action_post()
+        return invoice
 
+    def _register_invoice_payment(self, sale_order, invoice=False):
+        invoice = invoice or sale_order.invoice_ids.filtered(lambda move: move.state != 'cancel')[:1]
         if not invoice or invoice.payment_state == 'paid' or invoice.amount_residual <= 0:
             return invoice
 
@@ -666,6 +754,55 @@ class BlinkTracker(models.Model):
         })
         payment_register.action_create_payments()
         return invoice
+
+    def _create_invoice_and_payment(self, sale_order, create_payment=True):
+        invoice = self._ensure_invoice(sale_order)
+        if create_payment:
+            self._register_invoice_payment(sale_order, invoice=invoice)
+        return invoice
+
+    def _run_document_automation(self, sale_order, event):
+        """Run configured stock/account automation for a Blink event."""
+        if not sale_order:
+            return {
+                'delivery_validated': False,
+                'invoice': False,
+                'payment_processed': False,
+            }
+
+        result = {
+            'delivery_validated': False,
+            'invoice': False,
+            'payment_processed': False,
+        }
+        if sale_order.state not in ('sale', 'done'):
+            _logger.info(
+                "Skipping Blink document automation for %s because the sale order is not confirmed.",
+                sale_order.name,
+            )
+            return result
+
+        if self._delivery_validation_timing() == event:
+            result['delivery_validated'] = self._validate_sale_delivery(sale_order)
+
+        invoice = False
+        invoice_timing = self._invoice_timing()
+        payment_timing = self._payment_timing()
+
+        if invoice_timing == event:
+            invoice = self._ensure_invoice(sale_order)
+            result['invoice'] = invoice
+            if payment_timing == 'with_invoice':
+                self._register_invoice_payment(sale_order, invoice=invoice)
+                result['payment_processed'] = True
+
+        if payment_timing == event:
+            invoice = invoice or self._ensure_invoice(sale_order)
+            result['invoice'] = invoice
+            self._register_invoice_payment(sale_order, invoice=invoice)
+            result['payment_processed'] = True
+
+        return result
 
     def _return_deliveries(self, sale_order):
         return_location = self._get_config_record('stock.location', 'blink_integration.return_location_id')

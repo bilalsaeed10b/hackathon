@@ -1336,7 +1336,7 @@ class BlinkGenericStatusWebhookController(http.Controller):
                     order_data,
                     tracker=tracker,
                     company=admin_env.company,
-                    confirm=True,
+                    confirm=service._should_confirm_sale_order('accepted'),
                 )
                 if not sale_order:
                     service._update_order_log(
@@ -1353,11 +1353,13 @@ class BlinkGenericStatusWebhookController(http.Controller):
                     'sales_channel_id': sales_channel.id if sales_channel else False,
                     'order_type': sale_order.order_type,
                 })
+                service._run_document_automation(sale_order, 'accepted')
 
             elif status_code == 1 and sale_order:
-                if sale_order.state not in ('sale', 'done'):
+                if service._should_confirm_sale_order('accepted') and sale_order.state not in ('sale', 'done'):
                     sale_order.action_confirm()
                 sale_order.write({'blink_order_status': '1'})
+                service._run_document_automation(sale_order, 'accepted')
                 if order_log:
                     service._update_order_log(order_log, 'success', 'Order accepted by Blink.', **{
                         'order_id': str(sale_order.id),
@@ -1371,19 +1373,20 @@ class BlinkGenericStatusWebhookController(http.Controller):
                     service._update_order_log(order_log, 'ready', 'Order marked ready by Blink.')
 
             elif status_code == 2:
-                delivery_validated = service._validate_sale_delivery(sale_order) if sale_order else False
+                automation = service._run_document_automation(sale_order, 'dispatched') if sale_order else {}
                 if sale_order:
                     sale_order.write({'blink_order_status': '2'})
                 if order_log:
                     remarks = 'Order dispatched by Blink.'
                     if sale_order:
-                        remarks += ' Delivery validated.' if delivery_validated else ' Delivery validation skipped or failed.'
+                        if service._delivery_validation_timing() == 'dispatched':
+                            remarks += ' Delivery validated.' if automation.get('delivery_validated') else ' Delivery validation skipped or failed.'
                     service._update_order_log(order_log, 'dispatched', remarks)
 
             elif status_code == 3:
                 if sale_order:
                     sale_order.write({'blink_order_status': '3'})
-                    service._create_invoice_and_payment(sale_order)
+                    service._run_document_automation(sale_order, 'delivered')
                 if order_log:
                     service._update_order_log(order_log, 'delivered', 'Order delivered by Blink.')
 

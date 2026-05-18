@@ -456,11 +456,13 @@ class BlinkRefetchWizard(models.TransientModel):
                     stats['updated'].append((blink_order_id, existing_order.name, log.id))
                     continue
 
+                status_code = service._blink_status_code(order_data.get('status'))
+                event = 'accepted' if status_code == 1 else 'received'
                 sale_order, missing_products, sales_channel = service._create_sale_order_from_blink(
                     order_data,
                     tracker=tracker,
                     company=self.env.company,
-                    confirm=True,
+                    confirm=service._should_confirm_sale_order(event),
                 )
                 if not sale_order:
                     message = _('No matching Odoo products found: %s') % ', '.join(missing_products)
@@ -472,6 +474,8 @@ class BlinkRefetchWizard(models.TransientModel):
                     }, data=order_data)
                     stats['failed'].append((blink_order_id, message))
                     continue
+
+                service._run_document_automation(sale_order, event)
 
                 status = 'partial' if missing_products else 'success'
                 remarks = _('Re-fetched from Blink; Sale Order created.')
