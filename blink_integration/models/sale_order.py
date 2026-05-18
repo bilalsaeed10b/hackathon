@@ -10,18 +10,26 @@ class SaleOrder(models.Model):
     sales_channel_id = fields.Many2one(
         'blink.sales.channel',
         string="Sales Channel",
+        help="Blink sales channel received with the order, used for reporting and payment tracking.",
     )
     payment_method = fields.Selection(
         [('Cash','Cash'), ('Bank','Bank'), ('Online','Online'), ('Card','Card')],
-        string="Payment Method"
+        string="Payment Method",
+        help="Payment method received from Blink and used by Blink payment automation.",
     )
     order_type = fields.Selection(
         [('DELIVERY','Delivery'), ('PICK-UP','Pickup')],
-        string="Order Type"
+        string="Order Type",
+        help="Blink fulfillment type: delivery or pickup.",
     )
-    is_blink_order = fields.Boolean(string="Is Blink Order", default=False, copy=False) #51897 bilal saeed
+    is_blink_order = fields.Boolean(
+        string="Is Blink Order",
+        default=False,
+        copy=False,
+        help="Indicates that this sale order was created from Blink.",
+    ) #51897 bilal saeed
 
-    blink_order_id = fields.Char(string="Blink Order ID", readonly=True)
+    blink_order_id = fields.Char(string="Blink Order ID", readonly=True, help="External order ID from Blink.")
 
     blink_order_status = fields.Selection([
         ('0', 'Pending'),
@@ -30,11 +38,11 @@ class SaleOrder(models.Model):
         ('2', 'Dispatched'),
         ('3', 'Delivered'),
         ('4', 'Rejected')
-    ], string="Blink Order Status", default='0', copy=False)
+    ], string="Blink Order Status", default='0', copy=False, help="Latest Blink order status known by Odoo.")
 
-    blink_order_key = fields.Char(string="Blink Order Key", readonly=True, copy=False)
+    blink_order_key = fields.Char(string="Blink Order Key", readonly=True, copy=False, help="Additional Blink order key/reference received in the payload.")
 
-    blink_order_date = fields.Datetime(string="Blink Order Date", copy=False)
+    blink_order_date = fields.Datetime(string="Blink Order Date", copy=False, help="Original order date received from Blink.")
 
     def _set_blink_delivery_move_quantities(self):
         for order in self:

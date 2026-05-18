@@ -17,13 +17,13 @@
               sequence="2"/>
 
     <record id="action_blink_tracker" model="ir.actions.act_window">
-        <field name="name">Tracker</field>
+        <field name="name">Connection Tracker</field>
         <field name="res_model">blink.tracker</field>
         <field name="view_mode">list,form</field>
     </record>
 
     <record id="action_blink_channel" model="ir.actions.act_window">
-        <field name="name">Blink Channel</field>
+        <field name="name">Sales Channels</field>
         <field name="res_model">blink.sales.channel</field>
         <field name="view_mode">list,form</field>
     </record>
@@ -32,16 +32,15 @@
         <field name="name">Blink Settings</field>
         <field name="res_model">res.config.settings</field>
         <field name="view_mode">form</field>
-        <field name="target">inline</field>
         <field name="context">{'module': 'blink_integration'}</field>
     </record>
 
-    <menuitem id="menu_blink_tracker" name="Tracker"
+    <menuitem id="menu_blink_tracker" name="Connection Tracker"
               parent="menu_blink_config_root"
               action="action_blink_tracker"
               sequence="2"/>
               
-    <menuitem id="menu_blink_channel" name="Blink Order Channel"
+    <menuitem id="menu_blink_channel" name="Sales Channels"
               parent="menu_blink_config_root"
               action="action_blink_channel"
               sequence="3"/>

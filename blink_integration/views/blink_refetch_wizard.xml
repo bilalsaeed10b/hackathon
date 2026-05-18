@@ -19,8 +19,7 @@
                     <div class="oe_title" invisible="state == 'done'">
                         <h1>Re-fetch Blink Orders</h1>
                         <p class="text-muted">
-                            Manually sync missing orders from Blink. 
-                            If an order exists in logs, it will be updated.
+                            Manually pull specific Blink orders into Odoo. Existing Blink logs are updated, and missing orders are created according to the Blink Integration settings.
                         </p>
                     </div>
                     
@@ -28,8 +27,12 @@
                         <h1>Execution Summary</h1>
                     </div>
 
+                    <div class="alert alert-info" role="alert" invisible="state == 'done'">
+                        Enter one or more Blink order IDs separated by commas. Use this when a webhook was missed, a failed order was fixed, or support asks you to replay a specific order.
+                    </div>
+
                     <group invisible="state == 'done'">
-                        <group string="Blink Order IDs">
+                        <group string="Orders to Re-fetch">
                             <field name="blink_order_ids" required="1" placeholder="e.g. 26979230, 26979232, 26979234"/>
                         </group>
                     </group>

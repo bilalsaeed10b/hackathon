@@ -5,10 +5,21 @@
         <field name="model">blink.cancel.wizard</field>
         <field name="arch" type="xml">
             <form string="Cancel Blink Order">
-                <group>
-                    <field name="order_id" invisible="1"/>
-                    <field name="remarks"/>
-                </group>
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Cancel Blink Order</h1>
+                        <p class="text-muted">
+                            The sale order will be cancelled in Odoo. If cancellation sync is enabled, the reason below is also sent to Blink.
+                        </p>
+                    </div>
+                    <div class="alert alert-warning" role="alert">
+                        For delivered orders, Odoo will try to return the delivery using the configured cancellation return location.
+                    </div>
+                    <group>
+                        <field name="order_id" invisible="1"/>
+                        <field name="remarks" placeholder="Explain why this Blink order is being cancelled."/>
+                    </group>
+                </sheet>
                 <footer>
                     <button name="action_confirm_cancel" string="Confirm Cancellation" type="object" class="btn-primary"/>
                     <button string="Discard" class="btn-secondary" special="cancel"/>

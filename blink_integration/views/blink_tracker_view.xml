@@ -1,111 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="view_blink_tracker_form" model="ir.ui.view">
         <field name="name">blink.tracker.form</field>
         <field name="model">blink.tracker</field>
         <field name="arch" type="xml">
-            <form string="Blink Tracker Configuration">
+            <form string="Blink Tracker">
                 <header>
-                    <button name="action_fetch_blink_orders" string="Fetch Blink Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
+                    <button name="action_fetch_blink_orders" string="Fetch Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
                 </header>
                 <sheet>
-                    <!-- bilal saeed 48678 -->
-                    <!-- Header -->
-                    <div class="oe_title" style="text-align:center; margin-bottom:25px;">
-                        <h2 style="color:#2C3E50; font-weight:700; font-size:24px;">Blink Tracker
-                            Configuration</h2>
-                        <div style="width:80px; height:3px; background-color:#3498db; margin:10px auto; border-radius:5px;"></div>
-                        <p style="color:#7f8c8d; font-size:13px;">Configure Blink integration, track
-                            synced orders, customers, and products</p>
+                    <div class="oe_title">
+                        <div class="d-flex align-items-center gap-3">
+                            <img src="/blink_integration/static/description/blinkLogo.png"
+                                 alt="Blink"
+                                 style="width:56px;height:56px;object-fit:contain;"/>
+                            <div>
+                                <h1 class="mb-1">Blink Tracker</h1>
+                                <p class="text-muted mb-0">
+                                    Configure the API connection, fetch orders manually, and review what Blink synced into Odoo.
+                                </p>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Connection Section -->
-                    <group string="Connection Settings" col="3" style="background-color:#f9fafc; border:1px solid #e0e0e0; border-radius:10px; padding:10px; margin-bottom:25px; box-shadow:0 1px 3px rgba(0,0,0,0.1);">
-
+                    <group string="Connection" col="2">
                         <group>
-                            <!-- <field name="partner_id" widget="auto_save_many2one"/> -->
-
-                            <field name="url" placeholder="https://api.blink.com" />
-
-                            <field name="username" placeholder="Enter Blink Username" />
-                            <field name="password" password="True" placeholder="Enter Password" />
-                            <field name="last_fetched" />
-                            <field name="created_date" invisible="1" />
+                            <field name="url" placeholder="https://api.blinkco.io"/>
+                            <field name="username" placeholder="Blink username or email"/>
+                            <field name="password" password="True" placeholder="Blink password"/>
+                        </group>
+                        <group>
+                            <field name="created_date" readonly="1"/>
+                            <field name="last_fetched" readonly="1"/>
                         </group>
                     </group>
 
-                    <!-- Custom Styled Notebook -->
                     <notebook>
 
-                        <!-- ORDER LOGS -->
-                        <page string="Order Logs">
-                            <div style="padding:15px;">
-                                <h3 style="color:#34495E; margin-bottom:5px;">Order Logs</h3>
-                                <p style="color:#7f8c8d; font-size:13px;">Recent order sync activity
-                                    from Blink.</p>
+                        <page string="Order Logs" name="order_logs">
+                            <div class="alert alert-info" role="alert">
+                                Each row shows one Blink order processing attempt. Use failed or partial rows to diagnose product mapping, journal, delivery, invoice, or payment issues.
+                            </div>
 
                                 <field name="order_log_ids" nolabel="1" widget="one2many_list" context="{'no_open': True}">
-                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
-                                        <field name="order_id" />
-                                        <field name="order_name" />
+                                    <list editable="bottom" default_order="id desc"
+                                          decoration-success="status in ('success', 'delivered')"
+                                          decoration-warning="status in ('partial', 'ready', 'dispatched')"
+                                          decoration-danger="status in ('failed', 'cancelled')">
+                                        <field name="date" />
                                         <field name="blink_id" />
-                                        <field name="status" widget="badge" decoration-success="status == 'success'" decoration-warning="status == 'partial'" decoration-danger="status == 'failed'" />
+                                        <field name="order_name" />
+                                        <field name="status" widget="badge"
+                                               decoration-success="status in ('success', 'delivered')"
+                                               decoration-warning="status in ('partial', 'ready', 'dispatched')"
+                                               decoration-danger="status in ('failed', 'cancelled')" />
+                                        <field name="fetched_type" widget="badge" decoration-info="fetched_type == 'api'" decoration-success="fetched_type == 'webhook'" />
                                         <field name="payment_method" />
                                         <field name="sales_channel_id" />
                                         <field name="order_type" />
                                         <field name="remarks" />
-                                        <field name="date" />
-                                        <field name="fetched_type" widget="badge" decoration-info="fetched_type == 'api'" decoration-success="fetched_type == 'webhook'" />
+                                        <field name="order_id" />
                                         <field name="response" optional="hide"/>
                                     </list>
                                 </field>
-                            </div>
                         </page>
 
-                        <!-- CUSTOMERS -->
-                        <page string="Customers">
-                            <div style="padding:15px;">
-                                <h3 style="color:#34495E; margin-bottom:5px;">Customers</h3>
-                                <p style="color:#7f8c8d; font-size:13px;">Blink-linked customer
-                                    records with contact details.</p>
+                        <page string="Customers" name="customers">
+                            <div class="alert alert-light" role="alert">
+                                Customer records captured from Blink payloads for quick review and troubleshooting.
+                            </div>
 
                                 <field name="customer_ids" nolabel="1">
-                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
-                                        <field name="tracker_id" />
+                                    <list editable="bottom" default_order="id desc">
                                         <field name="name" />
                                         <field name="contact" />
                                         <field name="address" />
+                                        <field name="tracker_id" optional="hide" />
                                     </list>
                                 </field>
-                            </div>
                         </page>
 
-                        <!-- PRODUCTS -->
-                        <page string="Products">
-                            <div style="padding:15px;">
-                                <h3 style="color:#34495E; margin-bottom:5px;">Products</h3>
-                                <p style="color:#7f8c8d; font-size:13px;">Products mapped with Blink
-                                    product IDs.</p>
+                        <page string="Products" name="products">
+                            <div class="alert alert-light" role="alert">
+                                Product rows show the Blink item, matched Odoo product, and mapping value used during order creation.
+                            </div>
 
                                 <field name="product_ids" nolabel="1">
-                                    <list editable="bottom" decoration-muted="1" default_order="id desc">
+                                    <list editable="bottom" default_order="id desc">
                                         <field name="name" />
+                                        <field name="odoo_product_id" optional="show"/>
+                                        <field name="mapping_value" optional="show"/>
                                         <field name="quantity" />
                                         <field name="unit_price" />
                                         <field name="total_price" />
-                                        <field name="mapping_value" optional="show"/>
-                                        <field name="odoo_product_id" optional="show"/>
                                         <field name="tracker_id" optional="hide"/>
                                         <field name="blink_product_id" optional="hide"/>
                                     </list>
                                 </field>
-                            </div>
                         </page>
 
                     </notebook>
 
 
                 </sheet>
-                <!-- bilal saeed 48678 -->
             </form>
         </field>
     </record>
@@ -116,9 +113,10 @@
         <field name="arch" type="xml">
             <list string="Blink Trackers" create="true" edit="true" default_order="id desc">
                 <header>
-                    <button name="action_fetch_blink_orders" string="Fetch Blink Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
+                    <button name="action_fetch_blink_orders" string="Fetch Orders" type="object" class="oe_highlight" icon="fa-cloud-download"/>
                 </header>
                 <field name="created_date" />
+                <field name="last_fetched" />
                 <field name="url" />
                 <field name="username" />
             </list>
@@ -129,15 +127,21 @@
         <field name="name">blink.order.log.list</field>
         <field name="model">blink.order.log</field>
         <field name="arch" type="xml">
-            <list string="Blink Order Logs" create="false" edit="false" default_order="date desc">
+            <list string="Blink Order Logs" create="false" edit="false" default_order="date desc"
+                  decoration-success="status in ('success', 'delivered')"
+                  decoration-warning="status in ('partial', 'ready', 'dispatched')"
+                  decoration-danger="status in ('failed', 'cancelled')">
                 <field name="date"/>
                 <field name="blink_id"/>
                 <field name="order_name"/>
-                <field name="status" widget="badge" decoration-success="status == 'success'" decoration-warning="status == 'partial'" decoration-danger="status == 'failed'"/>
+                <field name="status" widget="badge"
+                       decoration-success="status in ('success', 'delivered')"
+                       decoration-warning="status in ('partial', 'ready', 'dispatched')"
+                       decoration-danger="status in ('failed', 'cancelled')"/>
+                <field name="fetched_type" widget="badge" decoration-info="fetched_type == 'api'" decoration-success="fetched_type == 'webhook'"/>
                 <field name="payment_method"/>
                 <field name="sales_channel_id"/>
                 <field name="order_type"/>
-                <field name="fetched_type" widget="badge"/>
                 <field name="remarks"/>
             </list>
         </field>
@@ -149,22 +153,31 @@
         <field name="arch" type="xml">
             <form string="Blink Order Log" create="false" edit="false">
                 <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="order_name" readonly="1" placeholder="Blink Order Log"/>
+                        </h1>
+                        <p class="text-muted mb-0">Detailed processing result for a Blink order.</p>
+                    </div>
                     <group>
-                        <field name="date"/>
-                        <field name="tracker_id"/>
-                        <field name="blink_id"/>
-                        <field name="branch_id"/>
-                        <field name="order_id"/>
-                        <field name="order_name"/>
-                        <field name="status"/>
-                        <field name="remarks"/>
-                        <field name="payment_method"/>
-                        <field name="sales_channel_id"/>
-                        <field name="order_type"/>
-                        <field name="fetched_type"/>
+                        <group string="Order">
+                            <field name="date"/>
+                            <field name="tracker_id"/>
+                            <field name="blink_id"/>
+                            <field name="branch_id"/>
+                            <field name="order_id"/>
+                        </group>
+                        <group string="Processing">
+                            <field name="status" widget="badge"/>
+                            <field name="fetched_type" widget="badge"/>
+                            <field name="remarks"/>
+                            <field name="payment_method"/>
+                            <field name="sales_channel_id"/>
+                            <field name="order_type"/>
+                        </group>
                     </group>
                     <group string="Raw Response">
-                        <field name="response" nolabel="1"/>
+                        <field name="response" nolabel="1" readonly="1" placeholder="No raw response stored for this log."/>
                     </group>
                 </sheet>
             </form>
@@ -181,10 +194,8 @@
         <field name="name">blink.channel.list</field>
         <field name="model">blink.sales.channel</field>
         <field name="arch" type="xml">
-            <list string="Blink Order Channel" create="true" edit="true" default_order="id desc">
-
+            <list string="Blink Sales Channels" create="true" edit="true" default_order="id desc">
                 <field name="name" />
-
             </list>
         </field>
     </record>
@@ -193,13 +204,16 @@
         <field name="name">blink.channel.form</field>
         <field name="model">blink.sales.channel</field>
         <field name="arch" type="xml">
-            <form string="Blink Order Channel">
+            <form string="Blink Sales Channel">
                 <sheet>
-
-                    <group col="4">
-                        <field name="name"/>
-                    </group>
-
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" placeholder="e.g. Blink Website, Mobile App, Branch A"/>
+                        </h1>
+                        <p class="text-muted mb-0">
+                            Channels help reporting by identifying where Blink orders came from.
+                        </p>
+                    </div>
                 </sheet>
             </form>
         </field>

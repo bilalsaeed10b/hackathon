@@ -8,8 +8,17 @@ class BlinkCancelWizard(models.TransientModel):
     _name = 'blink.cancel.wizard'
     _description = 'Blink Cancellation Reason'
 
-    order_id = fields.Many2one('sale.order', string='Sale Order', required=True)
-    remarks = fields.Text(string='Reason for Cancellation', required=True)
+    order_id = fields.Many2one(
+        'sale.order',
+        string='Sale Order',
+        required=True,
+        help="Blink sale order that will be cancelled in Odoo.",
+    )
+    remarks = fields.Text(
+        string='Reason for Cancellation',
+        required=True,
+        help="Reason sent back to Blink when cancellation status sync is enabled.",
+    )
 
     def action_confirm_cancel(self):
         self.ensure_one()

@@ -7,4 +7,5 @@ class AccountPayment(models.Model):
         'blink.sales.channel',
         string="Sales Channel",
         readonly=True,
+        help="Blink sales channel copied from the originating order for payment reporting.",
     )

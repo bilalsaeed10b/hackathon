@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="account.view_account_journal_form"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='type']" position="after">
-                <group string="Blink Integration" name="group_blink_settings">
+                <group string="Blink Payment Mapping" name="group_blink_settings">
                     <field name="blink_cash_journal"/>
                     <field name="blink_bank_journal"/>
                 </group>

@@ -10,26 +10,32 @@
                         string="Cancel in Blink"
                         type="object"
                         class="btn-secondary"
+                        icon="fa-ban"
                         invisible="not is_blink_order or state == 'cancel'"/>
             </xpath>
 
             <xpath expr="//form[1]/sheet[1]/notebook[1]" position="inside">
                 <page string="Blink Order Info" name="page_blink_order_info" invisible="is_blink_order == False">
-                    <group name="group_blink_order_info">
-                        <field name="blink_order_id" readonly="1"/>
-                        <field name="sales_channel_id" readonly="1" />
-                        <field name="payment_method" readonly="1"/>
-                        <field name="order_type" readonly="1"/>
-                        <field name="blink_order_status" readonly="1"/>
-                        <field name="is_blink_order" readonly="1" />
+                    <div class="alert alert-info" role="alert">
+                        This order was created from Blink. The fields below show the Blink identifiers, channel, payment method, and latest known Blink status.
+                    </div>
+                    <group name="group_blink_order_info" col="2">
+                        <group string="Blink Reference">
+                            <field name="is_blink_order" readonly="1"/>
+                            <field name="blink_order_id" readonly="1"/>
+                            <field name="blink_order_key" readonly="1"/>
+                            <field name="blink_order_date" readonly="1"/>
+                        </group>
+                        <group string="Fulfillment">
+                            <field name="blink_order_status" readonly="1" widget="badge"/>
+                            <field name="sales_channel_id" readonly="1"/>
+                            <field name="payment_method" readonly="1"/>
+                            <field name="order_type" readonly="1"/>
+                        </group>
                     </group>
                 </page>
             </xpath>
 
-            <xpath expr="//field[@name='payment_term_id']" position="after">
-                <field name="blink_order_key"/>
-                <field name="blink_order_date"/>
-            </xpath>
             <xpath expr="//field[@name='order_line']" position="attributes">
                 <attribute name="force_save">1</attribute>
                 <attribute name="readonly">state == "cancel" or locked or blink_order_id</attribute>

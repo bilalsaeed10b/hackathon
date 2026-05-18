@@ -18,7 +18,6 @@ class BlinkRefetchWizard(models.TransientModel):
     blink_order_ids = fields.Char(
         string="Blink Order IDs", 
         help="Comma-separated list of Blink Order IDs (e.g. 26979230, 26979232)", 
-        placeholder="e.g. 26979230, 26979232, 26979234",
         required=True
     )
     result_html = fields.Html(string="Result Summary", readonly=True)

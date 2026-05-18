@@ -5,9 +5,9 @@ class AccountJournal(models.Model):
     
     blink_cash_journal = fields.Boolean(
         string="Blink Cash Journal",
-        help="Mark this journal as the default Cash journal for Blink orders"
+        help="Use this journal when Blink sends a Cash payment method."
     )
     blink_bank_journal = fields.Boolean(
         string="Blink Bank Journal",
-        help="Mark this journal as the default Bank journal for Blink orders"
+        help="Use this journal when Blink sends a Bank, Online, or Card payment method."
     )

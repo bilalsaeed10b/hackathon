@@ -14,26 +14,58 @@ class BlinkTracker(models.Model):
     _description = 'Blink API Tracker'
     _rec_name = 'url'
 
-    url = fields.Char(string="API URL", required=True, default=lambda self: self._get_blink_api_url())
+    url = fields.Char(
+        string="API URL",
+        required=True,
+        default=lambda self: self._get_blink_api_url(),
+        help="Blink API base URL used by this tracker when fetching orders manually.",
+    )
     username = fields.Char(
         string="Username",
         default=lambda self: self.env['ir.config_parameter'].sudo().get_param(
             'blink_integration.api_username', default=''
         ),
+        help="Blink username used by this tracker. Defaults from Blink Integration settings.",
     )
     password = fields.Char(
         string="Password",
         default=lambda self: self.env['ir.config_parameter'].sudo().get_param(
             'blink_integration.api_password', default=''
         ),
+        help="Blink password used by this tracker. Defaults from Blink Integration settings.",
     )
 
-    created_date = fields.Datetime(string="Created Date", readonly=True, default=fields.Datetime.now)
-    last_fetched = fields.Datetime(string="Last Fetched", readonly=True, default=fields.Datetime.now)
+    created_date = fields.Datetime(
+        string="Created Date",
+        readonly=True,
+        default=fields.Datetime.now,
+        help="Date and time when this tracker configuration was created.",
+    )
+    last_fetched = fields.Datetime(
+        string="Last Fetched",
+        readonly=True,
+        default=fields.Datetime.now,
+        help="Date and time of the last manual Blink order fetch.",
+    )
 
-    order_log_ids = fields.One2many('blink.order.log', 'tracker_id', string="Order Logs")
-    customer_ids = fields.One2many('blink.customer', 'tracker_id', string="Customers")
-    product_ids = fields.One2many('blink.product', 'tracker_id', string="Products")
+    order_log_ids = fields.One2many(
+        'blink.order.log',
+        'tracker_id',
+        string="Order Logs",
+        help="History of Blink orders processed by this tracker.",
+    )
+    customer_ids = fields.One2many(
+        'blink.customer',
+        'tracker_id',
+        string="Customers",
+        help="Customer details captured from Blink order payloads.",
+    )
+    product_ids = fields.One2many(
+        'blink.product',
+        'tracker_id',
+        string="Products",
+        help="Products and mapping values captured from Blink order payloads.",
+    )
 
     def _get_blink_api_url(self):
         return (self.env['ir.config_parameter'].sudo().get_param(
@@ -874,9 +906,9 @@ class BlinkOrderLog(models.Model):
     _description = 'Blink Order Log'
 
     tracker_id = fields.Many2one('blink.tracker', ondelete='cascade')
-    order_id = fields.Char(string="Order ID")
-    branch_id = fields.Char(string="Branch ID")
-    fetched_type = fields.Selection([('api', 'API'), ('webhook', 'Webhook')], string="Fetched Type")
+    order_id = fields.Char(string="Order ID", help="Related Odoo sale order reference, when one was created.")
+    branch_id = fields.Char(string="Branch ID", help="Blink branch identifier received with the order.")
+    fetched_type = fields.Selection([('api', 'API'), ('webhook', 'Webhook')], string="Fetched Type", help="Shows whether the order was processed by manual API fetch or by webhook.")
     order_name = fields.Char(string="Order Name")
     blink_id = fields.Char(string="Blink ID")
     status = fields.Selection([
@@ -888,16 +920,17 @@ class BlinkOrderLog(models.Model):
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
     ], string="Status")
-    remarks = fields.Char(string="Status Remarks")
-    date = fields.Datetime(string="Date", default=fields.Datetime.now)
-    response = fields.Text(string="Response")
+    remarks = fields.Char(string="Status Remarks", help="Short processing note or error message for this Blink order.")
+    date = fields.Datetime(string="Date", default=fields.Datetime.now, help="Date and time this log entry was recorded.")
+    response = fields.Text(string="Response", help="Raw Blink payload or response details kept for troubleshooting.")
 
     payment_method = fields.Selection(
         [('Cash', 'Cash'), ('Bank', 'Bank'), ('Online', 'Online'), ('Card', 'Card')],
-        string="Payment Method"
+        string="Payment Method",
+        help="Payment method received from Blink and used for journal/payment automation.",
     )
     sales_channel_id = fields.Many2one(
-        'blink.sales.channel', string="Sales Channel"
+        'blink.sales.channel', string="Sales Channel", help="Sales channel received from Blink, such as branch, marketplace, or ordering source."
     )
     order_type = fields.Selection(
         [('DELIVERY','Delivery'), ('PICK-UP','Pickup')],
@@ -931,4 +964,8 @@ class BlinkSalesChannel(models.Model):
     _name = 'blink.sales.channel'
     _description = 'Blink Sales Channel'
 
-    name = fields.Char(string="Channel Name", required=True)
+    name = fields.Char(
+        string="Channel Name",
+        required=True,
+        help="Name of the Blink channel/source used for reporting orders and payments.",
+    )
